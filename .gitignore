@@ -9,3 +9,7 @@ __pycache__/
 bin/
 obj/
 profile.json
+.env.*
+!.env.example
+.ruff_cache/
+*.egg-info/

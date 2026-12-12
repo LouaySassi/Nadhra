@@ -1,4 +1,4 @@
-﻿# Nadhra | نظرة
+# Nadhra | نظرة
 
 **Hands-free input for Windows using an ordinary webcam and, optionally, a microphone.** Nadhra is a two-person AI for Inclusion hackathon project focused on people who find a mouse or keyboard difficult to use.
 
@@ -12,12 +12,12 @@ The project started with a university professor who operates his computer with h
 
 On Windows, install [Git](https://git-scm.com/downloads/win) and [uv](https://docs.astral.sh/uv/). Use one display, a front-facing camera and even lighting. In PowerShell run
 
-~~~powershell
+```powershell
 git clone https://github.com/LouaySassi/Nadhra.git
 cd Nadhra
 .\setup.cmd
 .\run.cmd head --preview --mouth
-~~~
+```
 
 Setup needs internet. It creates a Python 3.12 environment, installs pinned dependencies, clones upstream sources and downloads the MediaPipe face model, Tunisian Vosk archive (about 542 MB) and sample recording. It checks the archive's SHA-256 before extraction. Model files and the environment stay outside Git. Once installed, the camera and local speech modes work offline on CPU.
 
@@ -53,7 +53,7 @@ Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and a f
 3. **Voice** asks for all six commands, up to three times each, then one longer request that is only transcribed. Twelve silent seconds skip a phrase and two in a row skip voice.
 4. **Result** turns on what passed and saves it in `profile.json`: 7 of 9 rings for the pointer. For voice, 5 of 6 commands including pause, with at most one mistaken for another.
 
-To use Tapra, set `TAPRA_API_KEY` first and run `.\dock.cmd onboarding --tapra`. The choice is saved, so later runs also upload speech.
+To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd onboarding --tapra`. The choice is saved, so later runs also upload speech.
 
 **Routing.** [core.py](core.py) picks the mode for each event.
 
@@ -82,58 +82,178 @@ Run the camera and speech commands in separate terminals. Wait quietly for the f
 | Pause | وقف · توقف | pause |
 | Resume | كمل · واصل | continue |
 
-The matcher accepts a complete normalized phrase from [WORDS](inputs.py). A valid transcript outside the vocabulary produces `reject` with its text. There is no general dictation or automatic language switching in the command layer.
+The matcher accepts a complete normalized phrase from [WORDS](src/nadhra/voice/vocabulary.py). A valid transcript outside the vocabulary produces `reject` with its text. There is no general dictation or automatic language switching in the command layer.
 
 ### Tapra test
 
 We replaced Punica after its endpoint returned HTTP 502 during a sample test. [Tapra Scribe](https://www.tapra.tn/docs/models) supports mixed Derja, French and English. Start with Flash for speed. Compare the standard model on the same commands if accuracy is poor.
 
 1. Create a key in the [Tapra platform](https://platform.tapra.tn/) and check [metered pricing](https://www.tapra.tn/pricing).
-2. Run one command below. Enter the key at the hidden prompt or provide `TAPRA_API_KEY` through the process environment. Never commit credentials.
+2. Run one command below. Enter the key at the hidden prompt or provide `TAPRA_API_KEY` through the process environment. Alternatively copy `.env.example` to `.env` in the project root and fill in the value. The environment takes precedence. Never commit credentials.
 3. Test the sample before opening the microphone. The API request format is covered by mocked tests. Live accuracy and latency still require a real account.
 
-~~~powershell
+```powershell
 .\run.cmd voice --tapra --sample          # Flash, first five seconds of sample.wav
 .\run.cmd voice --tapra scribe --sample   # Standard model, same clip
 .\run.cmd voice --tapra                   # Flash, live microphone
 .\run.cmd voice --tapra scribe            # Standard model, live microphone
-~~~
+```
 
 **Privacy and cost.** Only explicit `--tapra` mode sends audio to an external service. Live mode submits each detected clip, including a brief lead-in and potentially bystanders, as a WAV file. Obtain permission first. Frames stay local. The adapters keep no new recordings, but transcripts appear on stderr and in voice events. Closing the voice process stops future uploads. No automatic provider fallback occurs.
 
 The sample test has a 20-second read timeout. Live requests use three seconds and discard results more than 2.2 seconds after the last detected speech. Audio arriving during a request is dropped. A failed request ends the voice worker. Keep pause accessible without speech.
 
+## Data flow and responsibilities
+
+```mermaid
+flowchart LR
+    subgraph Inputs["Nadhra input"]
+        C[Webcam] --> H[Head position and jaw]
+        C --> E[Alternative eye tracking]
+        H --> V[Stable pointer and gesture]
+        E --> V
+        M[Optional microphone] --> S[Speech and intent]
+        V --> J[JSON Lines v1]
+        S --> J
+    end
+    subgraph Core["Nadhra Core"]
+        J --> B[Bind target and check focus]
+        B --> P{Enabled and fresh?}
+        P -->|Known command| W[Manual Windows action]
+        P -->|Confirmed request| A[Claude computer use]
+        P -->|No| X[Discard]
+    end
+```
+
 ## Architecture
 
-~~~mermaid
-flowchart TD
-    C[Webcam] --> H[MediaPipe nose position and jaw score]
-    C --> E[Alternative EyeTrax gaze estimation]
-    H --> P[Pointer filtering and target lock]
-    E --> P
-    M[Optional microphone] --> V[WebRTC voice activity and noise threshold]
-    V --> L[Local Vosk]
-    V --> T[Opt-in Tapra HTTPS]
-    L --> I[Exact phrase matching]
-    T --> I
-    P --> J[Timestamped JSON Lines]
-    I --> J
-    J --> K[Nadhra Core router]
-    K -->|known command| W[Manual Windows action]
-    K -->|confirmed request| A[Claude computer use]
-    A --> D[Approved Windows actions]
-    K --> O[Top dock]
-~~~
+### Code dependencies
 
+Arrows show which parts of the code use other parts. Bootstrap chooses the implementations once per worker. The domain has no driver imports.
+
+```mermaid
+flowchart TD
+    CLI[Launcher and CLI] --> B[Bootstrap]
+    B --> A[Application pipelines]
+    B --> I[Camera, audio and speech adapters]
+    B --> O[JSON Lines and optional preview]
+    A --> R[Vision and voice rules]
+    A --> D[Domain protocols]
+    I --> D
+    R --> D
+    O --> D
+```
+
+[Source map](src/nadhra/) · [Architecture decisions](docs/decisions/) · [Core handoff](docs/integration/) · [Benchmarks](benchmarks/) · [Tests](tests/)
+
+### Vision pipeline
+
+```mermaid
+flowchart LR
+    A[Camera frame] --> B[MediaPipe landmarks]
+    B --> N[Nose displacement]
+    N --> G[Gain and dead zone]
+    G --> F[Median of five points]
+    B --> J[Jaw opening score]
+    F --> L[Lock last stable point]
+    J --> L
+    L --> P[Pointer and optional selection]
+```
+
+### Mouth selection
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting
+    Waiting --> Armed: Jaw below 0.14
+    Armed --> Locked: Stable target and jaw reaches 0.19
+    Locked --> Holding: Jaw reaches 0.30
+    Holding --> Locked: Score drops below 0.23
+    Holding --> Selected: Hold for 350 ms
+    Selected --> Armed: Close to rearm
+    Locked --> Waiting: Timeout or large movement
+    Holding --> Waiting: Tracking lost or cancelled
+```
+
+### Speech pipeline
+
+```mermaid
+flowchart LR
+    Mic[Microphone] --> Gate[WebRTC VAD and room threshold]
+    Gate --> Seg[Short utterance]
+    Seg -->|Default| Local[Incremental Vosk]
+    Seg -->|Explicit opt-in| Cloud[Tapra WAV request]
+    Local --> Norm[Normalize text]
+    Cloud --> Norm
+    Norm --> Match{Known phrase?}
+    Match -->|Yes| I[Intent candidate]
+    Match -->|No| R[Reject]
+```
+
+### Selection across workers
+
+The camera and voice processes can deliver messages in different orders. Core needs a short pointer history to find the point at speech onset.
+
+```mermaid
+sequenceDiagram
+    participant H as Head worker
+    participant V as Voice worker
+    participant C as Core
+    participant W as Windows
+    H->>C: Stable pointer A
+    alt Silent confirmation
+        H->>C: Mouth hold at locked A
+    else Voice confirmation
+        V->>C: speech_start with onset time
+        C->>C: Remember A and foreground window
+        H->>C: Pointer moves to B
+        V->>C: Select with same onset time
+    end
+    C->>C: Check pause, age, focus and target A
+    opt Still valid
+        C->>W: Select A once
+    end
+```
+
+### Deployment and privacy
+
+```mermaid
+flowchart TB
+    subgraph Laptop["One Windows laptop"]
+        Cam[Camera worker] -->|Coordinates| Core[Core process]
+        Voice[Voice worker] -->|Candidate commands| Core
+        Voice -->|Offline| Model[Local Vosk model]
+        Model --> Voice
+    end
+    Voice -->|Opt-in audio over HTTPS| Tapra[Tapra API]
+    Tapra -->|Transcript| Voice
+    Core -->|Confirmed request and screenshots| Claude[Claude API]
+    Claude -->|Next action| Core
+```
+
+### Failure and recovery
+
+The left side describes worker behavior. The final cancellation and recovery steps are requirements for Core.
+
+```mermaid
+flowchart LR
+    Face[Face lost] --> Null[Invalid pointer]
+    Delay[Late transcript or overflow] --> Reset[Reset event]
+    Error[API failure] --> Exit[Reset and voice exit]
+    Null --> Cancel[Core cancels pending action]
+    Reset --> Cancel
+    Exit --> Cancel
+    Cancel --> Recover[Check source and require deliberate resume after failure]
+```
 Head and eye tracking are **alternative** camera modes. We chose head tracking for the demo because it was easier to aim in our laptop trials. Combining a noisy eye estimate with a reliable head position could worsen control.
 
 | Stage | Implementation and reasoning |
 |---|---|
-| Head and face | [head.py](head.py) uses MediaPipe landmarks and the jawOpen score. Mirrored nose displacement drives the pointer. A nonlinear gain improves reach, a dead zone limits jitter and smoothing reduces sudden jumps. |
+| Head and face | [Head tracking](src/nadhra/vision/head_tracking.py) uses MediaPipe landmarks and the jawOpen score. Mirrored nose displacement drives the pointer. A nonlinear gain improves reach, a dead zone limits jitter and smoothing reduces sudden jumps. |
 | Selection | A five-sample median stabilizes coordinates. The Hold state machine remembers the stable point at jaw onset, starts timing at 0.30, tolerates small dips and requires closure below 0.14 to rearm. Large movement or tracking loss cancels a pending hold. |
 | Gaze | [EyeTrax](https://github.com/ck-zhang/EyeTrax) fits a user-specific mapping from facial features to screen coordinates. Recalibrate after changing posture. Accuracy on small controls remains a limitation. |
-| Speech | [inputs.py](inputs.py) reads mono 16 kHz PCM in 30 ms blocks. Three active blocks trigger onset. About 390 ms of quiet ends a phrase. Utterances over four seconds reset. |
-| Recognition | [Vosk](https://github.com/alphacep/vosk-api) uses the [LinTO Tunisian model](https://huggingface.co/linagora/linto-asr-ar-tn-0.1) locally. [cloud.py](cloud.py) submits short clips to the [Tapra API](https://www.tapra.tn/docs). Both feed the same matcher. |
+| Speech | [Voice pipeline](src/nadhra/application/voice_pipeline.py) reads mono 16 kHz PCM in 30 ms blocks. Three active blocks trigger onset. About 390 ms of quiet ends a phrase. Utterances over four seconds reset. |
+| Recognition | [Vosk](https://github.com/alphacep/vosk-api) uses the [LinTO Tunisian model](https://huggingface.co/linagora/linto-asr-ar-tn-0.1) locally. [Tapra adapter](src/nadhra/adapters/speech/tapra.py) submits short clips to the [Tapra API](https://www.tapra.tn/docs). Both feed the same matcher. |
 
 **Design choices.** The sensor adapters translate different library outputs into one event contract. Separate producer processes let camera tracking continue while speech decoding waits. A state machine prevents repeated selections during one mouth opening. The core is the single intended owner of desktop actions, so each sensor can be tested independently.
 
@@ -141,11 +261,11 @@ Head and eye tracking are **alternative** camera modes. We chose head tracking f
 
 Start `inputs.py head --mouth` or `inputs.py gaze` and optionally `inputs.py voice` in the same Windows session using the project interpreter. Read each stdout pipe continuously as JSON Lines. Inherit or drain stderr separately. Both camera modes use the historical event name `gaze`. All times are monotonic milliseconds on the same computer. Coordinates are pixels from the top left of one screen.
 
-~~~json
+```json
 {"v":1,"type":"gaze","t_ms":10002,"capture_ms":10000,"x":820,"y":450,"stable":true,"width":1920,"height":1080}
 {"v":1,"type":"gesture","t_ms":10355,"source":"head","gesture":"mouth_hold","intent":"select","x":820,"y":450,"capture_ms":10350}
 {"v":1,"type":"intent","t_ms":12900,"intent":"down","text":"اهبط","start_ms":11800,"end_ms":12480,"delay_ms":420}
-~~~
+```
 
 - **Pointer and gesture.** Ignore missing, unstable or stale coordinates. Confirm at the locked gesture coordinates only once. Disable dwell when mouth confirmation is active.
 - **Voice.** On `speech_start`, remember the foreground window and latest stable target at or before `start_ms`. Pair an `intent` by that timestamp. Check freshness and window identity before acting. A spoken select refers to the original target.

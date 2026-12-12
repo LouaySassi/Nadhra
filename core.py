@@ -12,7 +12,9 @@ import threading
 from collections import deque
 from pathlib import Path
 
-from inputs import emit, ms
+from inputs import JsonLines, ms
+
+emit = JsonLines(sys.stdout, ms)
 
 ROOT = Path(__file__).resolve().parent
 FRESH = 500          # oldest usable pointer position or gesture

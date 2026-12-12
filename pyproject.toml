@@ -1,0 +1,13 @@
+[project]
+name = "nadhra"
+version = "0.1.0"
+description = "Hands-free Windows input interpretation"
+requires-python = ">=3.12,<3.13"
+dynamic = ["dependencies"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
