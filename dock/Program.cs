@@ -21,7 +21,7 @@ public static class Program
                 if (args[0] == "onboarding")
                 {
                     var result = await new OnboardingWindow().RunAsync(args.Contains("gaze"), args.Skip(1).Where(arg => arg != "gaze").ToArray());
-                    if (result is null) { app.Shutdown(); return; }
+                    if (result is null) { Console.WriteLine("Setup ended before anything was turned on. Run .\\dock.cmd to try again."); app.Shutdown(); return; }
                     File.WriteAllText(Profile, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
                     args = result.Args;
                 }
