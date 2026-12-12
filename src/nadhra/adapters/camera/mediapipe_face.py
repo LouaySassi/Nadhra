@@ -19,13 +19,14 @@ def detector():
     )
 
 
-def track(device, clock, gesture, sensitivity=lambda: 1.0):
+def track(device, clock, gesture, sensitivity=lambda: 1.0, centering=lambda active: None):
     import cv2
     import mediapipe as mp
 
     neutral = Neutral()
     pos = None
     prev = -1
+    settling = False
     with detector() as model, camera(device) as cap:
         while True:
             ok, frame = cap.read()
@@ -42,12 +43,20 @@ def track(device, clock, gesture, sensitivity=lambda: 1.0):
                 gesture.reset()
             prev = now
             if not result.face_landmarks:
+                if settling:
+                    centering(False)
+                settling = False
                 yield Frame(now, None)
                 continue
             nose = result.face_landmarks[0][1]
             if neutral.origin is None:
+                if not settling:
+                    centering(True)
+                    settling = True
                 neutral.observe((nose.x, nose.y))
-                yield Frame(now, None)
+                if neutral.origin is not None:
+                    pos = (0.5, 0.5)
+                yield Frame(now, pos)
                 continue
             pos = move(pos, neutral.origin, (nose.x, nose.y), sensitivity())
             jaw = next(

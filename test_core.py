@@ -124,10 +124,39 @@ class RouterTests(unittest.TestCase):
         self.say(text="please open Chrome")
         self.assertEqual(self.desktop.did,[("launch","chrome")])
 
+    def test_paused_bar_ignores_single_and_expired_holds(self):
+        self.router.interactive = True
+        self.hold(960, 12)
+        self.now += 3500
+        self.router.tick()
+        self.hold(960, 12)
+        self.now += 500
+        self.hold(300, 400)
+        self.now += 500
+        self.hold(960, 12)
+        self.assertEqual(self.router.mode, "paused")
+        self.assertFalse(self.desktop.did)
+
+    def test_voice_survives_camera_reset_without_reusing_old_target(self):
+        self.router.interactive = True
+        self.say("resume")
+        def lose_camera():
+            self.router.on_reset({"source": "gaze"})
+            self.router.on_ready({"source": "gaze"})
+            self.assertEqual(self.shown[-1], ("Listening…", "listening"))
+        self.look()
+        self.say("select", between=lose_camera)
+        self.assertEqual(self.shown[-1], ("No target", "trouble"))
+        self.say("down", between=lose_camera)
+        self.assertEqual(self.desktop.did, ["Page_Down"])
+
     def test_hands_free_feedback(self):
         cues=[]
         self.router.interactive=True
         self.router.feedback=lambda kind,**data:cues.append((kind,data))
+        self.hold(960,10)
+        self.assertEqual(self.router.mode,"paused")
+        self.now += 750
         self.hold(960,10)
         self.hold(200,350)
         self.say("pause")

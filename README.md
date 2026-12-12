@@ -12,7 +12,10 @@ The project started with a university professor who operates his computer with h
 
 Double-click **Nadhra** in the project folder or run `.\dock.cmd`. The top bar opens over the desktop with live head tracking and mouth clicks enabled. Hold still facing the camera for the first 20 tracked frames. Use one display. The camera controls the real Windows cursor.
 
-- **F8** or **Pause** stops desktop actions while sensors remain active. Pause before using a physical mouse. Resume with F8, the button or a mouth hold aimed at the top center.
+- **F8** or **Pause** stops desktop actions while sensors remain active. Pause before using a physical mouse. Resume with F8, the Resume button, a voice resume command or two mouth holds at the top center within three seconds. Close your mouth between holds.
+- **Centering** waits for a steady head position. Face the screen center and hold still. Settings → Recenter restarts the head camera to learn a new center.
+- **No mic input** means Windows sent a nearly flat signal for 1.5 seconds. Check the laptop microphone mute key and Windows Settings → System → Sound → Input. The warning clears when audio returns.
+- **Voice ready** means the microphone is armed. The line under Voice shows the local sound level even before speech starts. **Listening** means speech was detected. **Processing** means recognition is running. The result card shows the returned transcript when available, including rejected or late speech.
 - **Head** releases or reopens the camera. **Click** enables or disables mouth selection. Keep a way to resume control if you disable your only input.
 - **Voice** starts or stops the microphone. Settings offers local Vosk or metered Tapra. Selecting a provider stops voice until you explicitly enable it. Tapra requires TAPRA_API_KEY in .env or the environment.
 - **Settings** changes reach live. **?** closes the bar and its worker processes. Every normal launch starts with voice off and uses the head sensitivity from onboarding if available.
@@ -87,7 +90,7 @@ To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd on
 | Say "open", افتح, حل or "ouvre" and a name from [shortcuts.py](shortcuts.py) | Manual | That app or site opens at once, without AI |
 | Say **Nadhra** or **نظرة** followed by a request | Autonomous | The dock reads the request back. Confirm with select or resume and Gemini carries it out. Back, other speech or 15 seconds cancels |
 
-Explicit legacy worker commands start paused. The desktop bar starts active. **F8**, or a mouth hold at the top middle of the screen, resumes and pauses. So do the resume and pause commands. Pausing stops a running task before its next action. A lost sensor or a failed task also pauses. A mouth hold during speech is ignored, because speaking opens the mouth.
+Explicit legacy worker commands start paused. The desktop bar starts active. **F8** toggles pause. The desktop bar requires two top-center mouth holds to resume. The legacy dock uses one hold. So do the resume and pause commands. Pausing stops a running task before its next action. A lost sensor or a failed task also pauses. A mouth hold during speech is ignored, because speaking opens the mouth.
 
 **Autonomous mode** tries the quick way first. One Gemini call gets only the words of the request and names what to open: an app from the table, or an address on one of its sites, such as a Gmail search. If that completes the request, the task ends there without a screenshot. Otherwise computer use continues from what was opened, so those tasks take one extra call. To add an app or site, add a line to `PLACES`. That also lets Gemini open any page on that site.
 

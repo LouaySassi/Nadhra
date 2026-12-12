@@ -33,7 +33,7 @@ def vision(settings, head, emit, session=None, controlled=False):
         threading.Thread(target=watch, daemon=True).start()
     device = settings.device or 0
     frames = (
-        track(device, ms, gesture, lambda: options[0])
+        track(device, ms, gesture, lambda: options[0], lambda active: emit("centering", active=active) if controlled else None)
         if head
         else eye_frames(device, ms, settings.saved)
     )

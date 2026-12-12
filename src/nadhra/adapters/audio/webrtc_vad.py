@@ -1,4 +1,5 @@
 import os
+from collections import deque
 
 import numpy as np
 import webrtcvad
@@ -38,11 +39,16 @@ def calibrate(mic):
     floor = np.median([rms(clean(mic.read(480)[0])) for _ in range(34)])
     clean.floor = floor
     threshold = max(25, floor * 1.7)
+    # A quiet first second can badly underestimate the room during a command.
+    # Compare against recent speech as well. A percentile ignores brief peaks.
+    recent = deque(maxlen=80)  # 2.4 seconds of 30 ms frames
 
     def analyze(data):
         block = clean(data)
         power = rms(block)
-        active = vad.is_speech(block, 16000) and power >= threshold
+        recent.append(power)
+        reference = sorted(recent)[int(.90 * (len(recent) - 1))] if len(recent) >= 10 else 0
+        active = vad.is_speech(block, 16000) and power >= max(threshold, .13 * reference)
         level = min(1.0, float(np.log1p(max(0, power - floor) / 80) / 4))
         return block, active, level
 

@@ -140,7 +140,13 @@ def supervise(router, events, commands, emit):
                 if cmd == "quit":
                     break
                 if cmd == "pause":
-                    router.toggle()
+                    if router.mode != "paused":
+                        router.enter("paused")
+                elif cmd == "resume":
+                    if router.mode == "paused":
+                        router.enter("manual", "Ready")
+                elif cmd == "recenter" and source == "head" and "camera" in workers:
+                    start("camera", camera_args())
                 elif cmd == "camera":
                     if "camera" in workers:
                         stop("camera")
@@ -170,12 +176,14 @@ def supervise(router, events, commands, emit):
                     if event is None:
                         stop(name)
                         event = {"type": "exit", "source": name}
+                    elif name == "camera" and event["type"] == "centering":
+                        camera = "centering" if event["active"] else "lost"
                     elif name == "camera" and event["type"] == "gaze":
                         last_frame = event["capture_ms"]
                         camera = (
                             "live"
                             if event["x"] is not None and ms() - last_frame <= 500
-                            else "lost"
+                            else "centering" if camera == "centering" else "lost"
                         )
                         progress = (
                             event.get("hold", 0)
@@ -192,13 +200,17 @@ def supervise(router, events, commands, emit):
                         voice = "live"
                     elif name == "voice":
                         kind = event["type"]
+                        if kind == "mic_signal":
+                            voice = "live" if event["available"] else "silent"
+                            status()
+                            continue
                         if kind == "audio_level":
                             emit("audio_level", level=event["level"])
                             continue
                         if kind == "processing":
                             emit("processing")
                             continue
-                        if kind in ("intent", "reject"):
+                        if kind in ("intent", "reject") or (kind == "reset" and "text" in event):
                             emit("heard", text=event.get("text", ""))
                 if event:
                     try:

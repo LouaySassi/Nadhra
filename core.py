@@ -37,12 +37,15 @@ class Router:
         self.deadline = 0
         self.mode = mode
         self.feedback = lambda *a, **kw: None
+        self.resume_hold = None
         self.interactive = False
         self.mouth = True
         self.rest()
 
     # What the dock shows between events
     def rest(self):
+        if self.speech is not None:
+            return  # Camera and agent updates cannot interrupt an utterance.
         if self.question:
             self.show(self.question[0], "listening")
         elif self.mode == "confirm":
@@ -59,6 +62,8 @@ class Router:
             self.answer(False)
             self.run = None
         self.mode = mode
+        self.resume_hold = None
+        self.targets.clear()
         self.speech = None
         if text:
             self.show(text, mood)
@@ -97,6 +102,9 @@ class Router:
         getattr(self, "on_" + event["type"], lambda event: None)(event)
 
     def tick(self):
+        if self.resume_hold is not None and self.clock() - self.resume_hold > 3000:
+            self.resume_hold = None
+            self.rest()
         if self.mode == "confirm" and self.clock() > self.deadline:
             self.no()
 
@@ -110,11 +118,16 @@ class Router:
         self.enter("paused", problem.get(event.get("source"),"Listening stopped"), "trouble")
 
     def on_ready(self, event):
-        self.rest()
+        # The bar receives readiness in controls, without clearing a result card.
+        if not self.interactive:
+            self.rest()
 
     def on_gaze(self, event):
         if event["x"] is None:
+            self.resume_hold = None
             self.targets.clear()
+            if self.speech:
+                self.speech = (*self.speech[:2], None)
             return
         if self.clock() - event["capture_ms"] > FRESH:
             return
@@ -134,7 +147,19 @@ class Router:
         x, y = self.targets[-1][1:]  # the locked position, sent just before the gesture
         width, height = self.desktop.size()
         paused = self.mode == "paused"
-        # The dock is the silent pause button. Paused, the cursor does not follow, so the area is larger.
+        # With the cursor frozen, a single hidden target must never resume the bar.
+        if self.interactive and paused:
+            if y >= height*.1 or abs(x/width-.5) >= .17:
+                self.resume_hold = None
+                self.rest()
+                return
+            now = event["capture_ms"]
+            if self.resume_hold is not None and 350 <= now - self.resume_hold <= 3000:
+                self.enter("manual", "Ready")
+            else:
+                self.resume_hold = now
+                self.show("Hold again to resume", "idle")
+            return
         if (paused or not self.interactive) and y < height*(.1 if paused else .045) and abs(x/width-.5) < (.17 if paused else .06):
             self.toggle()
         elif self.asking:
@@ -143,6 +168,7 @@ class Router:
             self.act("select", (x, y))
 
     def on_speech_start(self, event):
+        self.resume_hold = None
         start = event["start_ms"]
         target = next((t for t in reversed(self.targets) if t[0] <= start), None)
         if target and start - target[0] > FRESH:
@@ -154,11 +180,15 @@ class Router:
         if event["source"] == "voice":
             self.speech = None
         else:
+            self.resume_hold = None
             self.targets.clear()
-            self.speech = None
+            if self.speech:
+                self.speech = (*self.speech[:2], None)
+            if not self.asking:
+                return
         if self.asking:
             self.no()
-        else:
+        elif not event.get("reason"):
             self.rest()
 
     def on_intent(self, event):
@@ -174,7 +204,7 @@ class Router:
         if self.mode == "auto":
             return self.enter("paused") if intent == "back" else self.rest()
         if intent == "resume":
-            return self.rest()
+            return self.show("Already active", "idle")
         if speech[1] != self.desktop.foreground():
             return self.show("The window changed", "trouble")
         self.act(intent, speech[2])
@@ -187,7 +217,7 @@ class Router:
         if self.asking:
             self.no()
         elif self.mode == "paused":
-            self.show("Paused · Say resume", "idle")
+            self.show("Not recognized · Still paused" if text else "No clear speech · Still paused", "trouble")
         elif self.mode != "manual":
             self.rest()
         elif not fresh:

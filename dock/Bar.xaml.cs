@@ -19,6 +19,7 @@ public partial class Bar : Window
     private readonly PointerCue pointer = new();
     private string? transcript;
     private bool waiting, processing, asking, holding;
+    private long resumeAllowedAt;
     private bool closing;
     private bool faceWarning;
     private DateTime errorUntil;
@@ -77,13 +78,15 @@ public partial class Bar : Window
                 case "heard": transcript=e.GetProperty("text").GetString()??""; continue;
                 case "audio_level":
                     var level=e.GetProperty("level").GetDouble();
+                    MicScale.ScaleX=Math.Clamp(level,0,1);
                     feedback.Level(level);
                     Mascot.Level(level);
                     continue;
                 case "processing":
+                    MicScale.ScaleX=0;
                     waiting=processing=true;
                     Render();
-                    feedback.Present("Understanding speech…","","process");
+                    feedback.Present(tier=="local"?"Recognizing locally…":$"Transcribing with Tapra {tier}…","","process");
                     continue;
                 case "hold":
                     double progress=e.GetProperty("progress").GetDouble();
@@ -100,6 +103,8 @@ public partial class Bar : Window
             string Field(string key)=>e.GetProperty(key).GetString()!;
             var oldCamera=camera;
             var oldVoice=voice;
+            if(mode!="paused" && Field("mode")=="paused")
+                resumeAllowedAt=Environment.TickCount64+650;
             mode=Field("mode");camera=Field("camera");voice=Field("voice");tier=Field("tier");source=Field("source");
             asking=e.TryGetProperty("asking",out var prompt) && prompt.GetBoolean();
             speed=e.GetProperty("speed").GetDouble();mouth=e.GetProperty("mouth").GetBoolean();
@@ -108,7 +113,7 @@ public partial class Bar : Window
                 feedback.Dismiss();
                 faceWarning=false;
             }
-            if(camera=="lost" && oldCamera=="live" && !waiting && mode=="manual" && DateTime.UtcNow>=errorUntil){
+            if(camera=="lost" && oldCamera=="live" && !waiting && mode=="manual" && DateTime.UtcNow>=errorUntil && !feedback.IsVisible){
                 faceWarning=true;
                 feedback.Present("Face lost","Face the camera to continue","warn");
             }
@@ -138,6 +143,9 @@ public partial class Bar : Window
             Layout.Children.Add(sample);
         }
         switch(example){
+            case "centering": camera="centering"; break;
+            case "silent": voice="silent"; break;
+            case "ready": voice="live"; MicScale.ScaleX=.45; break;
             case "lost": camera="lost"; break;
             case "hold": holding=true; break;
             case "processing": voice="live"; waiting=processing=true; break;
@@ -145,7 +153,7 @@ public partial class Bar : Window
             case "idle": camera="off"; mouth=false; break;
             case "confirm": mode="confirm"; break;
             case "think": mode="auto"; break;
-            case "listen": voice="live"; waiting=true; break;
+            case "listen": voice="live"; waiting=true; MicScale.ScaleX=.8; break;
         }
         Render();
         Layout.Measure(new Size(900,400));
@@ -176,12 +184,13 @@ public partial class Bar : Window
             feedback.Present(text,transcript!=null && !text.Contains(transcript)?transcript:"","agent");
         }else if(transcript!=null||state.Mood==Mood.Trouble||waiting||mode is "auto" or "confirm"){
             waiting=false;
-            if(text.Length==0)feedback.Dismiss();
+            if(text.Length==0 && transcript!=null)feedback.Present("No action",transcript,"warn");
+            else if(text.Length==0)feedback.Dismiss();
             else feedback.Present(text,transcript??"",state.Mood==Mood.Trouble?"error":state.Mood==Mood.Idle?"warn":"done");
         }
         transcript=null;
         notice=string.IsNullOrEmpty(state.Text)||state.Text=="Paused"?null:state;
-        timer.Interval=TimeSpan.FromSeconds(state.Mood==Mood.Trouble?4:1.5);
+        timer.Interval=TimeSpan.FromSeconds(text=="Hold again to resume"?3:state.Mood==Mood.Trouble?7:1.5);
         if(notice is {Mood:not Mood.Listening})timer.Start();
         Render();
     }
@@ -196,11 +205,20 @@ public partial class Bar : Window
         }
         foreach(var b in new[]{Camera,Mouth,Voice,Pause,Slower,Faster,Local,Flash,Scribe})
             b.IsEnabled=!ended && mode!="starting";
+        Recenter.IsEnabled=!ended && source=="head" && camera is "live" or "lost" or "centering";
+        Pause.Tag=paused?"resume":"pause";
         Mouth.IsEnabled &= source=="head" && camera!="off";
         Faster.IsEnabled &= source=="head" && speed<3;
         Slower.IsEnabled &= source=="head" && speed>.5;
         CamText.Text=source=="head"?"Head":"Gaze";
+        MicTrack.Visibility=voice=="live"?Visibility.Visible:Visibility.Hidden;
+        if(voice!="live")MicScale.ScaleX=0;
         Mark(Camera,camera!="off"); Mark(Mouth,mouth && camera!="off"); Mark(Voice,voice!="off");
+        if(voice=="silent"){
+            Voice.Background=Brush("#502733");
+            Voice.Foreground=Brush("#FFA6AE");
+            Voice.ToolTip="No sound from Windows. Unmute your microphone or check Settings → System → Sound → Input.";
+        }else Voice.ToolTip="Start or release the microphone";
         Mark(Local,tier=="local");Mark(Flash,tier=="flash");Mark(Scribe,tier=="scribe");
         Speed.Text=$"{speed:0.0#}×";
         Pause.Background=Brush(paused?"#FFCF8F":"#68E5C5"); Pause.Foreground=Brush("#112027");
@@ -226,11 +244,14 @@ public partial class Bar : Window
                         "Context changed or command expired" => "Command expired",
                         var reason => reason
                     });
+        if(voice=="silent" && !asking && mode!="auto" && mode!="confirm")
+            return (Expression.Error,mode=="paused"?"Paused":"No mic input","Check mic mute");
         if(mode=="paused")return (Expression.Sleep,"Paused",
-            camera=="live" && mouth?"Hold top center":voice=="live"?"Say resume":"F8 to resume");
+            camera=="live" && mouth?(notice?.Text=="Hold again to resume"?"Hold again":"Top center ×2"):voice=="live"?"Say resume":"F8 to resume");
         if(mode=="confirm" || asking)return (Expression.Confirm,"Confirm",
             camera=="live" && mouth?"Hold mouth open":"Say select");
         if(mode=="auto")return (Expression.Think,"Working","Pause to stop");
+        if(camera=="centering")return (Expression.Confirm,"Centering","Hold head still");
         if(camera=="starting")return (Expression.Idle,"Starting","Camera");
         if(voice=="starting")return (Expression.Idle,"Starting","Microphone");
         if(holding)return (Expression.Confirm,"Hold to click","Keep still");
@@ -242,7 +263,8 @@ public partial class Bar : Window
                 _ => "Done"
             },camera=="live"?"Tracking":service);
         }
-        if(camera=="live")return (Expression.Gaze,"Tracking",voice=="live"?service:source=="head"?"Head control":"Eye control");
+        if(camera=="live" && voice=="live")return (Expression.Gaze,"Voice ready","Tracking · "+(tier=="local"?"Local":"Tapra"));
+        if(camera=="live")return (Expression.Gaze,"Tracking",source=="head"?"Head control":"Eye control");
         if(voice=="live")return (Expression.Idle,"Voice ready",service);
         return (Expression.Idle,"Ready","Start Head or Voice");
     }
@@ -266,7 +288,9 @@ public partial class Bar : Window
     private void Command(object sender,RoutedEventArgs e)
     {
         if(core is not {HasExited:false})return;
-        try {core.StandardInput.WriteLine((string)((Button)sender).Tag);core.StandardInput.Flush();}
+        var command=(string)((Button)sender).Tag;
+        if(command=="resume" && Environment.TickCount64<resumeAllowedAt)return;
+        try {core.StandardInput.WriteLine(command);core.StandardInput.Flush();}
         catch(IOException){ended=true;Render();}
     }
     private void Settings(object sender,RoutedEventArgs e) =>

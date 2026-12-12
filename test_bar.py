@@ -56,3 +56,52 @@ class BarTest(unittest.TestCase):
         self.assertEqual(camera.stdin.write.call_count, 2)
         camera.wait.assert_called_once()
         mic.wait.assert_called_once()
+
+
+    @patch("bar_session.threading.Thread")
+    @patch("bar_session.subprocess.Popen")
+    def test_repeat_pause_and_late_transcript(self, spawn, thread):
+        events = queue.Queue()
+        camera, mic = Mock(), Mock()
+        spawn.side_effect = [camera, mic]
+        for cmd in ("pause", "pause"):
+            events.put({"control": cmd})
+        for data in [dict(type="speech_start", start_ms=1),
+                     dict(type="reset", source="voice", text="bonjour", reason="Recognition too slow")]:
+            events.put({"worker": "voice", "process": mic, "data": data})
+        events.put({"control": "quit"})
+        messages = []
+        router = Router(Mock(), Mock(), lambda text, mood: messages.append(text))
+        supervise(router, events, [["head"], ["voice"]],
+                  lambda kind, **data: messages.append(data["text"]) if kind == "heard" else None)
+        self.assertEqual(router.mode, "paused")
+        self.assertIn(["bonjour", "Recognition too slow · Try again"],
+                      [messages[i:i+2] for i in range(len(messages))])
+
+    @patch("bar_session.threading.Thread")
+    @patch("bar_session.subprocess.Popen")
+    def test_mute_and_recovery_keep_manual_control(self, spawn, thread):
+        events = queue.Queue()
+        camera, mic = Mock(), Mock()
+        spawn.side_effect = [camera, mic]
+        for data in [dict(type="ready"), dict(type="mic_signal", available=False),
+                     dict(type="mic_signal", available=True)]:
+            events.put({"worker": "voice", "process": mic, "data": data})
+        events.put({"control": "quit"})
+        emit = Mock()
+        router = Router(Mock(), Mock(), Mock())
+        supervise(router, events, [["head"], ["voice"]], emit)
+        states = [c.kwargs["voice"] for c in emit.call_args_list if c.args[0]=="controls"]
+        self.assertEqual(states, ["starting", "live", "silent", "live"])
+        self.assertEqual(router.mode, "manual")
+
+    def test_center_requires_a_steady_window(self):
+        from nadhra.vision.calibration import Neutral
+        neutral = Neutral()
+        for i in range(25):
+            neutral.observe((0.3 + i * .006, .45))
+        self.assertIsNone(neutral.origin)
+        for i in range(16):
+            neutral.observe((.55 + .001 * (i % 2), .48))
+        self.assertAlmostEqual(neutral.origin[0], .5505)
+        self.assertAlmostEqual(neutral.origin[1], .48)

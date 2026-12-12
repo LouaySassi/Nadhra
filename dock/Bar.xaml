@@ -57,7 +57,14 @@
       <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE962;"/><TextBlock Text="Click"/></StackPanel>
      </Button>
      <Button x:Name="Voice" Click="Command" Tag="voice" ToolTip="Start or release the microphone">
-      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE720;"/><TextBlock Text="Voice"/></StackPanel>
+      <Grid>
+       <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE720;"/><TextBlock Text="Voice"/></StackPanel>
+       <Border x:Name="MicTrack" Height="3" Margin="0,0,0,-6" VerticalAlignment="Bottom" CornerRadius="2" Background="#416D69" Visibility="Hidden">
+        <Border x:Name="MicLevel" CornerRadius="2" Background="#85F6D6" RenderTransformOrigin="0,0.5">
+         <Border.RenderTransform><ScaleTransform x:Name="MicScale" ScaleX="0"/></Border.RenderTransform>
+        </Border>
+       </Border>
+      </Grid>
      </Button>
      <Border Width="1" Margin="9,5" Background="#394152"/>
      <Button x:Name="Pause" Click="Command" Tag="pause" Width="112" ToolTip="Pause or resume desktop actions (F8)">
@@ -75,6 +82,7 @@
         <Button x:Name="Slower" Tag="slower" Click="Command" Content="−" FontSize="18" AutomationProperties.Name="Slower"/>
         <TextBlock x:Name="Speed" Width="66" TextAlignment="Center" VerticalAlignment="Center"/>
         <Button x:Name="Faster" Tag="faster" Click="Command" Content="+" FontSize="18" AutomationProperties.Name="Faster"/>
+        <Button x:Name="Recenter" Tag="recenter" Click="Command" Content="Recenter" ToolTip="Face the middle of the screen and hold still"/>
        </StackPanel>
       </StackPanel>
       <StackPanel HorizontalAlignment="Right">
