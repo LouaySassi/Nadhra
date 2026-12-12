@@ -40,7 +40,7 @@ def speech_model():
     path = mdl.parent.parent if mdl.parent.name == "am" else mdl.parent
     return vosk.Model(str(path))
 
-def voice(device, online=False):
+def voice(device, online=False, sample=False):
     from cloud import fennec
     import numpy as np
     import requests
@@ -52,6 +52,17 @@ def voice(device, online=False):
         key = getpass("Punica API key (hidden): ").strip()
         if not key:
             raise SystemExit("Key required")
+    if sample:
+        import wave
+        with wave.open(str(ROOT/"models/sample.wav")) as audio:
+            pcm = audio.readframes(80000)
+        print("Sending 5 seconds of sample.wav to Punica (metered)",file=sys.stderr)
+        start = ms()
+        try:
+            print(fennec(pcm,key,read_timeout=20), ms()-start, "ms", file=sys.stderr)
+        except (requests.RequestException, KeyError, ValueError) as error:
+            raise SystemExit(str(error))
+        return
     if online:
         print("Sending detected speech to Punica. Ctrl+C stops.", file=sys.stderr)
     import sounddevice as sd
@@ -144,7 +155,7 @@ def eye_frames(device):
             pt = model.predict(np.array([ft]))[0] if ft is not None and not blink else None
             yield now, pt, 0
 
-def gaze(device, preview, head=False, mouth=False):
+def gaze(device, preview, head=False, mouth=False, sensitivity=1.0):
     import cv2
     import numpy as np
     from head import Hold, track
@@ -156,7 +167,7 @@ def gaze(device, preview, head=False, mouth=False):
         cv2.namedWindow("Nadhra", cv2.WINDOW_NORMAL)
         cv2.setWindowProperty("Nadhra", cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
     flash = 0
-    frames = track(device, ms, gesture) if head else eye_frames(device)
+    frames = track(device, ms, gesture, sensitivity) if head else eye_frames(device)
     try:
         for now, pt, jaw in frames:
             if pt is None:
@@ -174,11 +185,14 @@ def gaze(device, preview, head=False, mouth=False):
                 stable = len(points)==5 and bool(np.max(np.linalg.norm(xy-[x,y],axis=1)) <= 80)
             else:
                 points.clear()
-            emit("gaze", capture_ms=now, x=x, y=y, stable=stable, width=w, height=h)
             selected = mouth and gesture.update(now,jaw,stable,(x,y))
+            if mouth and gesture.anchor is not None:
+                x,y = gesture.anchor
+                stable = True
+            emit("gaze", capture_ms=now, x=x, y=y, stable=stable, width=w, height=h)
             if selected:
                 emit("gesture",source="head",gesture="mouth_hold",intent="select",x=x,y=y,capture_ms=now)
-                flash = now+400
+                flash = now+700
             if preview:
                 img = np.full((h,w,3), 35, np.uint8)
                 for i in (1,3,5):
@@ -189,7 +203,12 @@ def gaze(device, preview, head=False, mouth=False):
                 if head:
                     label = "Face camera and stay centered" if x is None else "Head pointer"
                     if mouth and x is not None:
-                        label = "SELECT" if now < flash else f"Jaw {jaw:.2f} | hold above 0.42"
+                        label = "SELECT" if now < flash else f"Jaw {jaw:.2f} | open to 0.30"
+                        if gesture.start is not None:
+                            angle = int(360*(now-gesture.start)/gesture.duration)
+                            cv2.ellipse(img,(x,y),(24,24),0,-90,angle-90,(60,230,255),5)
+                        elif not gesture.armed and now >= flash:
+                            label = f"Close mouth to reset | Jaw {jaw:.2f}"
                     cv2.putText(img,label,(30,55),cv2.FONT_HERSHEY_SIMPLEX,1,(255,255,255),2)
                 cv2.imshow("Nadhra",img)
                 if cv2.waitKey(1) & 255 in (27,113):
@@ -207,12 +226,18 @@ def main():
     parser.add_argument("--device",type=int)
     parser.add_argument("--preview",action="store_true")
     parser.add_argument("--mouth",action="store_true")
+    parser.add_argument("--sensitivity",type=float,default=1.,help="Head reach multiplier (0.5 to 3, default 1)")
     parser.add_argument("--fennec",action="store_true",help="Upload detected speech to Punica (metered)")
+    parser.add_argument("--sample",action="store_true",help="Send 5 seconds of sample.wav instead of using microphone")
     args = parser.parse_args()
+    if not .5 <= args.sensitivity <= 3:
+        parser.error("--sensitivity must be between 0.5 and 3")
+    if args.sample and not (args.mode=="voice" and args.fennec):
+        parser.error("--sample requires voice --fennec")
     if args.mode=="voice":
-        voice(args.device,args.fennec)
+        voice(args.device,args.fennec,args.sample)
     elif args.mode in ("gaze","head"):
-        gaze(args.device or 0,args.preview,args.mode=="head",args.mouth and args.mode=="head")
+        gaze(args.device or 0,args.preview,args.mode=="head",args.mouth and args.mode=="head",args.sensitivity)
     elif args.mode=="devices":
         import sounddevice
         print(sounddevice.query_devices())
