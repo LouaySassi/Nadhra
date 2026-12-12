@@ -6,3 +6,6 @@ __pycache__/
 *.jsonl
 *.pkl
 .env
+bin/
+obj/
+profile.json

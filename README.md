@@ -4,9 +4,9 @@
 
 The project started with a university professor who operates his computer with his feet. We want him to be able to navigate teaching materials, select controls and switch between his usual applications without having to speak over a lecture. A quiet interaction must work on its own. Short voice commands in Tunisian Arabic (Derja) and French can offer shortcuts when speaking is convenient.
 
-**Repository status — input prototype.** This code tracks a pointer, recognizes candidate selections and emits events. The preview draws a circle and displays SELECT. It never clicks, types or changes the Windows cursor. The second workstream, Nadhra Core, owns desktop actions, pause, recovery and an accessible toolbar. That work is outside this repository.
+**Repository status — prototype.** Two parts share this repository. The **input** part (`run.cmd`) tracks a pointer, recognizes candidate selections and emits events. It never clicks, types or moves the Windows cursor. **Nadhra Core** (`dock.cmd`) acts on those events: it owns desktop actions, pause, recovery, the top dock and the setup that tests pointer and voice.
 
-[Run the demo](#run-the-demo) · [Architecture](#architecture) · [Core integration](#core-integration) · [French jury notes](SOUTENANCE.md)
+[Run the demo](#run-the-demo) · [Nadhra Core](#nadhra-core) · [Architecture](#architecture) · [Event contract](#core-integration) · [French jury notes](SOUTENANCE.md)
 
 ## Run the demo
 
@@ -36,7 +36,38 @@ If corners feel too far away, run `.\run.cmd head --preview --mouth --sensitivit
 | `.\run.cmd gaze --preview` | Experimental nine-point EyeTrax calibration and gaze preview |
 | `.\run.cmd devices` | List audio devices |
 | `.\run.cmd voice` | Local LinTO Vosk microphone recognition, optionally add `--device 1` |
+| `.\dock.cmd` | Nadhra Core with your saved setup. The first run starts the setup |
+| `.\dock.cmd onboarding` | Set up and test again, with the head. Add `gaze` to calibrate and test the eyes instead |
+| `.\dock.cmd voice + head --mouth` | Nadhra Core with chosen `run.cmd` modes, joined by `+` |
+| `.\dock.cmd mock` | Show a simulated click on the dock. Nothing reaches the desktop |
 | `.\.venv\Scripts\python.exe -X utf8 sample.py` | Time offline decoding of the supplied file |
+
+## Nadhra Core
+
+Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and a finished `setup.cmd`. Run `.\dock.cmd`.
+
+**Setup** takes about three minutes, moves on by itself and starts the real sensors.
+
+1. **Check** loads face tracking and speech recognition.
+2. **Pointer** scores nine rings on the first attempt. With the head, rings out of reach raise the sensitivity and overshooting lowers it, for up to three rounds. With `gaze`, the nine-point EyeTrax calibration runs first, then the saved model is tested on rings that, except the center, lie between its calibration points.
+3. **Voice** asks for all six commands, up to three times each, then one longer request that is only transcribed. Twelve silent seconds skip a phrase and two in a row skip voice.
+4. **Result** turns on what passed and saves it in `profile.json`: 7 of 9 rings for the pointer. For voice, 5 of 6 commands including pause, with at most one mistaken for another.
+
+To use Tapra, set `TAPRA_API_KEY` first and run `.\dock.cmd onboarding --tapra`. The choice is saved, so later runs also upload speech.
+
+**Routing.** [core.py](core.py) picks the mode for each event.
+
+| You do | Mode | What happens |
+|---|---|---|
+| Hold your mouth open, or say a command | Manual | One immediate action: click, Page Down, Page Up or back (Alt+Left) |
+| Say three or more other words | Autonomous | The dock reads the request back. Confirm with select or resume and Claude carries it out with computer use. Back, other speech or 15 seconds cancels |
+
+Core starts paused. **F8**, or a mouth hold at the top middle of the screen, resumes and pauses. So do the resume and pause commands. Pausing stops a running task before its next action. A lost sensor or a failed task also pauses. A mouth hold during speech is ignored, because speaking opens the mouth.
+
+**Autonomous mode** needs a Claude API sign-in: run `ant auth login` or set `ANTHROPIC_API_KEY`. Get the [ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart) with `go install` or a [Windows release](https://github.com/anthropics/anthropic-cli/releases). A sign-in made inside WSL is not visible to Nadhra. [agent.py](agent.py) uses Claude Opus 5.5, stops after 40 steps and is billed per use. If Claude declines a step, the request may be retried on another Claude model.
+
+- **Privacy.** While a task runs, screenshots of the main screen go to Anthropic. Close anything private first. Manual control sends nothing.
+- **Approvals.** Core asks before Enter or Delete and blocks typing into a terminal. For clicks that send, buy or delete, Claude is only *instructed* to ask. Anthropic recommends an isolated machine for computer use, and this one acts on yours, so watch it and keep F8 in reach.
 
 ## Optional speech
 
@@ -51,7 +82,7 @@ Run the camera and speech commands in separate terminals. Wait quietly for the f
 | Pause | وقف · توقف | pause |
 | Resume | كمل · واصل | continue |
 
-The matcher accepts a complete normalized phrase from [WORDS](inputs.py). A valid transcript outside the vocabulary produces `reject`. There is no general dictation or automatic language switching in the command layer.
+The matcher accepts a complete normalized phrase from [WORDS](inputs.py). A valid transcript outside the vocabulary produces `reject` with its text. There is no general dictation or automatic language switching in the command layer.
 
 ### Tapra test
 
@@ -68,7 +99,7 @@ We replaced Punica after its endpoint returned HTTP 502 during a sample test. [T
 .\run.cmd voice --tapra scribe            # Standard model, live microphone
 ~~~
 
-**Privacy and cost.** Only explicit `--tapra` mode sends audio to an external service. Live mode submits each detected clip, including a brief lead-in and potentially bystanders, as a WAV file. Obtain permission first. Frames stay local. The adapters keep no new recordings, but transcripts appear on stderr. Closing the voice process stops future uploads. No automatic provider fallback occurs.
+**Privacy and cost.** Only explicit `--tapra` mode sends audio to an external service. Live mode submits each detected clip, including a brief lead-in and potentially bystanders, as a WAV file. Obtain permission first. Frames stay local. The adapters keep no new recordings, but transcripts appear on stderr and in voice events. Closing the voice process stops future uploads. No automatic provider fallback occurs.
 
 The sample test has a 20-second read timeout. Live requests use three seconds and discard results more than 2.2 seconds after the last detected speech. Audio arriving during a request is dropped. A failed request ends the voice worker. Keep pause accessible without speech.
 
@@ -87,8 +118,11 @@ flowchart TD
     T --> I
     P --> J[Timestamped JSON Lines]
     I --> J
-    J -. integration boundary .-> K[Nadhra Core]
-    K --> W[Validated Windows actions]
+    J --> K[Nadhra Core router]
+    K -->|known command| W[Manual Windows action]
+    K -->|confirmed request| A[Claude computer use]
+    A --> D[Approved Windows actions]
+    K --> O[Top dock]
 ~~~
 
 Head and eye tracking are **alternative** camera modes. We chose head tracking for the demo because it was easier to aim in our laptop trials. Combining a noisy eye estimate with a reliable head position could worsen control.
@@ -110,6 +144,7 @@ Start `inputs.py head --mouth` or `inputs.py gaze` and optionally `inputs.py voi
 ~~~json
 {"v":1,"type":"gaze","t_ms":10002,"capture_ms":10000,"x":820,"y":450,"stable":true,"width":1920,"height":1080}
 {"v":1,"type":"gesture","t_ms":10355,"source":"head","gesture":"mouth_hold","intent":"select","x":820,"y":450,"capture_ms":10350}
+{"v":1,"type":"intent","t_ms":12900,"intent":"down","text":"اهبط","start_ms":11800,"end_ms":12480,"delay_ms":420}
 ~~~
 
 - **Pointer and gesture.** Ignore missing, unstable or stale coordinates. Confirm at the locked gesture coordinates only once. Disable dwell when mouth confirmation is active.
@@ -118,7 +153,7 @@ Start `inputs.py head --mouth` or `inputs.py gaze` and optionally `inputs.py voi
 
 ## Validation and next steps
 
-Run `.\.venv\Scripts\python.exe -m unittest -v` for gesture, pointer and mocked API tests. In one local CPU trial, Vosk decoded 15 seconds of published audio in 1.36 seconds excluding startup. Short commands were often misrecognized in our live tests. File throughput alone says little about interaction quality.
+Run `.\.venv\Scripts\python.exe -m unittest -v` for gesture, pointer, router and mocked API tests, and `.\dock.cmd --check` for the setup scoring. In one local CPU trial, Vosk decoded 15 seconds of published audio in 1.36 seconds excluding startup. Short commands were often misrecognized in our live tests. File throughput alone says little about interaction quality.
 
 Before the demo, try all nine targets three times. Count first-attempt hits, misses and accidental selections. Repeat each command five times and include unrelated conversation. Compare correct intents, rejects, wrong actions and the 95th percentile of `delay_ms` while the camera runs.
 

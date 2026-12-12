@@ -131,7 +131,7 @@ def voice(device, tier=None, sample=False):
                     continue
                 intent = match(text)
                 print(repr(text), file=sys.stderr)
-                emit("intent" if intent else "reject", intent=intent, start_ms=start,
+                emit("intent" if intent else "reject", intent=intent, text=text, start_ms=start,
                      end_ms=last, delay_ms=ms()-last)
                 rec = None
 
@@ -140,12 +140,16 @@ def estimator():
     from eyetrax import GazeEstimator
     return GazeEstimator()
 
-def eye_frames(device):
+def eye_frames(device, saved=False):
     import numpy as np
     from eyetrax import run_9_point_calibration
     from eyetrax.utils.video import camera
     model = estimator()
-    run_9_point_calibration(model, camera_index=device)
+    if saved:
+        model.load_model(ROOT/"models/gaze.pkl")
+    else:
+        run_9_point_calibration(model, camera_index=device)
+        model.save_model(ROOT/"models/gaze.pkl")
     with camera(device) as cap:
         while True:
             ok, frame = cap.read()
@@ -156,7 +160,7 @@ def eye_frames(device):
             pt = model.predict(np.array([ft]))[0] if ft is not None and not blink else None
             yield now, pt, 0
 
-def gaze(device, preview, head=False, mouth=False, sensitivity=1.0):
+def gaze(device, preview, head=False, mouth=False, sensitivity=1.0, saved=False):
     import cv2
     import numpy as np
     from head import Hold, track
@@ -168,7 +172,7 @@ def gaze(device, preview, head=False, mouth=False, sensitivity=1.0):
         cv2.namedWindow("Nadhra", cv2.WINDOW_NORMAL)
         cv2.setWindowProperty("Nadhra", cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
     flash = 0
-    frames = track(device, ms, gesture, sensitivity) if head else eye_frames(device)
+    frames = track(device, ms, gesture, sensitivity) if head else eye_frames(device, saved)
     try:
         for now, pt, jaw in frames:
             if pt is None:
@@ -227,6 +231,7 @@ def main():
     parser.add_argument("--device",type=int)
     parser.add_argument("--preview",action="store_true")
     parser.add_argument("--mouth",action="store_true")
+    parser.add_argument("--saved",action="store_true",help="Gaze: reuse the last calibration")
     parser.add_argument("--sensitivity",type=float,default=1.,help="Head reach multiplier (0.5 to 3, default 1)")
     parser.add_argument("--tapra",nargs="?",const="flash",choices=["flash","scribe"],help="Upload detected speech to Tapra (metered)")
     parser.add_argument("--sample",action="store_true",help="Send 5 seconds of sample.wav instead of using microphone")
@@ -240,7 +245,7 @@ def main():
     if args.mode=="voice":
         voice(args.device,args.tapra,args.sample)
     elif args.mode in ("gaze","head"):
-        gaze(args.device or 0,args.preview,args.mode=="head",args.mouth and args.mode=="head",args.sensitivity)
+        gaze(args.device or 0,args.preview,args.mode=="head",args.mouth and args.mode=="head",args.sensitivity,args.saved)
     elif args.mode=="devices":
         import sounddevice
         print(sounddevice.query_devices())
