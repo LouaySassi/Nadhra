@@ -1,0 +1,2 @@
+{"v":1,"type":"gaze","t_ms":200,"capture_ms":198,"stable":false,"width":800,"height":600,"x":null,"y":null}
+{"v":1,"type":"reset","t_ms":201,"source":"gaze"}

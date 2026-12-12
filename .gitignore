@@ -6,3 +6,8 @@ __pycache__/
 *.jsonl
 *.pkl
 .env
+
+.env.*
+!.env.example
+.ruff_cache/
+*.egg-info/
