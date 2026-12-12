@@ -93,11 +93,12 @@ def supervise(router, events, commands, emit):
 
     def status():
         nonlocal previous
-        state = (router.mode, camera, voice, router.mouth, speed, tier, source)
+        state = (router.mode, camera, voice, router.mouth, speed, tier, source, router.asking)
         if state != previous:
             emit(
                 "controls",
                 mode=router.mode,
+                asking=router.asking,
                 camera=camera,
                 voice=voice,
                 mouth=router.mouth,

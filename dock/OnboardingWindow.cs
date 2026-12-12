@@ -47,8 +47,12 @@ public sealed class OnboardingWindow : Window
         Show();
         try
         {
+            var welcome=new Iris { Width=108, Height=88, Margin=new(0,0,0,12) };
+            welcome.Show(Expression.Happy);
+            _card.Children.Insert(0,welcome);
             Say(0, "Welcome to Nadhra", "This sets up and tests your pointer and your voice. It takes about three minutes and needs no hands.");
             await Pause(5);
+            _card.Children.Remove(welcome);
             if (await CheckAsync() is { } problem) { Say(0, "Setup cannot continue", problem, Orange); await Pause(12); return null; }
             var (pointer, sensitivity) = await PointerAsync(gaze);
             var voice = await VoiceAsync(voiceArgs);
