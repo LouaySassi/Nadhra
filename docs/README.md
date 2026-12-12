@@ -1,6 +1,6 @@
 # Engineering handbook
 
-Read architecture for boundaries, decisions for rationale, integration for Core and presentation for the jury. Update documentation with every contract change.
+Read architecture for boundaries, decisions for rationale, integration for the project status and how input and Core link and presentation for the jury. Update documentation with every contract change.
 
 
 

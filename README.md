@@ -6,7 +6,7 @@ The project started with a university professor who operates his computer with h
 
 **Repository status — prototype.** Two parts share this repository. The **input** part (`run.cmd`) tracks a pointer, recognizes candidate selections and emits events. It never clicks, types or moves the Windows cursor. **Nadhra Core** (`dock.cmd`) acts on those events: it owns desktop actions, pause, recovery, the top dock and the setup that tests pointer and voice.
 
-[Run the demo](#run-the-demo) · [Nadhra Core](#nadhra-core) · [Architecture](#architecture) · [Event contract](#core-integration) · [French jury notes](SOUTENANCE.md)
+[Run the demo](#run-the-demo) · [Nadhra Core](#nadhra-core) · [Architecture](#architecture) · [Event contract](#core-integration) · [Status and handoff](docs/integration/) · [French jury notes](SOUTENANCE.md)
 
 ## Run the demo
 
@@ -245,7 +245,7 @@ flowchart TB
 
 ### Failure and recovery
 
-The left side describes worker behavior. The final cancellation and recovery steps are requirements for Core.
+The left side describes worker behavior. Core carries out the cancellation and recovery steps.
 
 ```mermaid
 flowchart LR
@@ -270,6 +270,8 @@ Head and eye tracking are **alternative** camera modes. We chose head tracking f
 **Design choices.** The sensor adapters translate different library outputs into one event contract. Separate producer processes let camera tracking continue while speech decoding waits. A state machine prevents repeated selections during one mouth opening. The core is the single intended owner of desktop actions, so each sensor can be tested independently.
 
 ## Core integration
+
+Core already does what this section describes. See the [status and handoff](docs/integration/) for what it reads from each event and what is still open.
 
 Start `inputs.py head --mouth` or `inputs.py gaze` and optionally `inputs.py voice` in the same Windows session using the project interpreter. Read each stdout pipe continuously as JSON Lines. Inherit or drain stderr separately. Both camera modes use the historical event name `gaze`. All times are monotonic milliseconds on the same computer. Coordinates are pixels from the top left of one screen.
 

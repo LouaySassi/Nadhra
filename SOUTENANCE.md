@@ -10,6 +10,8 @@ Deux processus locaux produisent des événements horodatés. Les images et le s
 MediaPipe localise les repères du visage. EyeTrax apprend une correspondance personnalisée avec les coordonnées écran pendant la calibration. La médiane réduit la sensibilité aux valeurs aberrantes. Une position stable peut rester décalée.
 WebRTC VAD détecte les segments parlés par blocs de 30 ms. Vosk décode le son avec le modèle tunisien LinTO. Un dictionnaire accepte uniquement une phrase complète connue. La détection de parole ne prouve pas que la commande nous est adressée.
 
+Nadhra Core applique d’abord des règles fixes. Une commande connue ou un raccourci s’exécute localement, sans IA. Une demande plus longue est relue puis confirmée. Claude reçoit alors seulement le texte et peut ouvrir une application ou une page autorisée. S’il faut voir l’écran, il continue avec des captures. Cette partie est testée avec une API simulée : ne pas annoncer de délai avant une mesure réelle.
+
 ## 2:10–3:40 | Démo
 Précharger les modèles et calibrer. Montrer une cible, une commande et une phrase rejetée. Si le cœur est intégré, montrer une action réversible puis une pause avec annulation. Sinon présenter explicitement le flux d’événements. Préparer une capture de secours identifiée comme telle.
 
@@ -20,8 +22,8 @@ Whisper TN a déçu lors des premiers essais. Vosk permet un décodage incrémen
 Le mélange derja-français, la dérive après calibration et les déclenchements involontaires restent à mesurer. La prochaine validation porte sur une tâche réelle avec l’utilisateur.
 
 ## Questions probables
-- **Quels patrons ?** Adaptateur pour convertir les sorties de chaque bibliothèque en événements communs. Producteur-consommateur pour découpler les cadences. Machine à états recommandée au cœur pour gérer pause, confirmation et annulation. La présenter comme prévue si elle reste à implémenter.
+- **Quels patrons ?** Adaptateur pour convertir les sorties de chaque bibliothèque en événements communs. Producteur-consommateur pour découpler les cadences. Machine à états dans le cœur pour gérer pause, confirmation et annulation.
 - **Pourquoi horodater ?** La personne peut détourner les yeux avant la fin du décodage. Le cœur doit conserver la cible initiale puis vérifier le contexte.
-- **Pourquoi sans cloud ?** Aucun coût par requête et fonctionnement sans réseau après installation. En contrepartie, les performances dépendent du poste.
+- **Pourquoi sans cloud ?** Cela concerne la caméra, Vosk, les commandes et les raccourcis. Les demandes complexes confirmées utilisent l’API Claude, payante, et peuvent envoyer des captures d’écran. Pour la partie locale : aucun coût par requête et fonctionnement sans réseau après installation. En contrepartie, les performances dépendent du poste.
 - **Quelle contribution ?** La calibration et les modèles sont réutilisés. Notre travail porte sur les événements synchronisables, le filtrage, le vocabulaire et les tests. Distinguer les fonctions développées de celles prévues.
 - **Pourquoi pas un GPU ?** Cette configuration utilise le CPU. Une RTX ne garantit aucun gain sans moteur configuré pour l’exploiter.
