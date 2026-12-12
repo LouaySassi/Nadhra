@@ -7,3 +7,6 @@ Publish the pointer before a gesture. Pair speech onset with its result, drain c
 Check from the project root with `.\.venv\Scripts\python.exe -m unittest -v`.
 
 [Project guide](../../../README.md)
+
+
+[Demo session](session.py) starts one voice subprocess, drains its events on a reader thread and merges them on the camera loop. The queue holds 32 messages. Events waiting over 500 ms reset voice state. Detected speech cancels mouth confirmation until the user closes their mouth again. Voice failure leaves the camera active. Core should use individual worker commands when it owns process supervision.

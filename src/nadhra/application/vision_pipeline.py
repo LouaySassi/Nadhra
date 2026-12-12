@@ -3,14 +3,17 @@ from nadhra.vision.gaze_tracking import pixels
 from nadhra.vision.stabilization import Window
 
 
-def run(frames, gesture, size, head, mouth, emit: Publish, preview=None):
+def run(frames, gesture, size, head, mouth, emit: Publish, preview=None, blocked=lambda: False):
     w, h = size
     window = Window()
     flash = 0
     try:
         for now, pt, jaw in frames:
             x, y, stable = window.update(now, pixels(pt, w, h, head), w, h)
-            selected = mouth and gesture.update(now, jaw, stable, (x, y))
+            inhibited = blocked()
+            if inhibited:
+                gesture.reset()
+            selected = mouth and not inhibited and gesture.update(now, jaw, stable, (x, y))
             if mouth and gesture.anchor is not None:
                 x, y = gesture.anchor
                 stable = True
@@ -26,7 +29,9 @@ def run(frames, gesture, size, head, mouth, emit: Publish, preview=None):
                     capture_ms=now,
                 )
                 flash = now + 700
-            if preview and preview.show(w, h, x, y, stable, head, mouth, jaw, gesture, now, flash):
+            if preview and preview.show(
+                w, h, x, y, stable, head, mouth and not inhibited, jaw, gesture, now, flash
+            ):
                 return
     finally:
         frames.close()
