@@ -8,6 +8,16 @@ The project started with a university professor who operates his computer with h
 
 [Run the demo](#run-the-demo) · [Nadhra Core](#nadhra-core) · [Architecture](#architecture) · [Event contract](#core-integration) · [Status and handoff](docs/integration/) · [French jury notes](SOUTENANCE.md)
 
+## Desktop app
+
+Double-click **Nadhra** in the project folder or run `.\dock.cmd`. The top bar opens over the desktop with live head tracking and mouth clicks enabled. Hold still facing the camera for the first 20 tracked frames. Use one display. The camera controls the real Windows cursor.
+
+- **F8** or **Pause** stops desktop actions while sensors remain active. Pause before using a physical mouse. Resume with F8, the button or a mouth hold aimed at the top center.
+- **Head** releases or reopens the camera. **Click** enables or disables mouth selection. Keep a way to resume control if you disable your only input.
+- **Voice** starts or stops the microphone. Settings offers local Vosk or metered Tapra. Selecting a provider stops voice until you explicitly enable it. Tapra requires TAPRA_API_KEY in .env or the environment.
+- **Settings** changes reach live. **?** closes the bar and its worker processes. Every normal launch starts with voice off and uses the head sensitivity from onboarding if available.
+- After setup, run `.\build-app.ps1` to build the windowed app and create the shortcut on this PC. The shortcut depends on the project folder, Python environment, models and .NET 8 Desktop Runtime. Rebuild after moving the folder or changing WPF code.
+
 ## Run the demo
 
 Already installed? Run **`.\run.cmd`** in PowerShell from the repository root. This starts head pointing, mouth confirmation and local Vosk in one preview. Stay quiet until voice is ready, then try a command. Esc closes both workers. The status bar shows recognized candidates. No Windows actions are executed.
@@ -42,7 +52,7 @@ If corners feel too far away, run `.\run.cmd head --preview --mouth --sensitivit
 | `.\run.cmd gaze --preview` | Experimental nine-point EyeTrax calibration and gaze preview |
 | `.\run.cmd devices` | List audio devices |
 | `.\run.cmd voice` | Local LinTO Vosk microphone recognition, optionally add `--device 1` |
-| `.\dock.cmd` | Nadhra Core with your saved setup. The first run starts the setup |
+| `.\dock.cmd` | Interactive top bar with live head control |
 | `.\dock.cmd onboarding` | Set up and test again, with the head. Add `gaze` to calibrate and test the eyes instead |
 | `.\dock.cmd voice + head --mouth` | Nadhra Core with chosen `run.cmd` modes, joined by `+` |
 | `.\dock.cmd mock` | Show a simulated click on the dock. Nothing reaches the desktop |
@@ -52,14 +62,14 @@ If corners feel too far away, run `.\run.cmd head --preview --mouth --sensitivit
 
 Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and a finished `setup.cmd`. Run `.\dock.cmd`.
 
-**Setup** takes about three minutes, moves on by itself and starts the real sensors.
+**Optional onboarding** (`.\dock.cmd onboarding`) takes about three minutes, moves on by itself and starts the real sensors.
 
 1. **Check** loads face tracking and speech recognition.
 2. **Pointer** scores nine rings on the first attempt. With the head, rings out of reach raise the sensitivity and overshooting lowers it, for up to three rounds. With `gaze`, the nine-point EyeTrax calibration runs first, then the saved model is tested on rings that, except the center, lie between its calibration points.
 3. **Voice** asks for all six commands, up to three times each, then one longer request that is only transcribed. Twelve silent seconds skip a phrase and two in a row skip voice.
 4. **Result** turns on what passed and saves it in `profile.json`: 7 of 9 rings for the pointer. For voice, 5 of 6 commands including pause, with at most one mistaken for another.
 
-To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd onboarding --tapra`. The choice is saved, so later runs also upload speech.
+To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd onboarding --tapra`. The onboarding profile is saved. The normal bar still starts with voice off.
 
 **Routing.** [core.py](core.py) picks the mode for each event.
 
@@ -69,7 +79,7 @@ To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd on
 | Say "open", افتح, حل or "ouvre" and a name from [shortcuts.py](shortcuts.py) | Manual | That app or site opens at once, without Claude |
 | Say three or more other words | Autonomous | The dock reads the request back. Confirm with select or resume and Claude carries it out. Back, other speech or 15 seconds cancels |
 
-Core starts paused. **F8**, or a mouth hold at the top middle of the screen, resumes and pauses. So do the resume and pause commands. Pausing stops a running task before its next action. A lost sensor or a failed task also pauses. A mouth hold during speech is ignored, because speaking opens the mouth.
+Explicit legacy worker commands start paused. The desktop bar starts active. **F8**, or a mouth hold at the top middle of the screen, resumes and pauses. So do the resume and pause commands. Pausing stops a running task before its next action. A lost sensor or a failed task also pauses. A mouth hold during speech is ignored, because speaking opens the mouth.
 
 **Autonomous mode** tries the quick way first. One Claude call gets only the words of the request and names what to open: an app from the table, or an address on one of its sites, such as a Gmail search. If that completes the request, the task ends there without a screenshot. Otherwise computer use continues from what was opened, so those tasks take one extra call. To add an app or site, add a line to `PLACES`. That also lets Claude open any page on that site.
 

@@ -12,6 +12,7 @@ def parse():
     parser.add_argument("--device", type=int)
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--mouth", action="store_true")
+    parser.add_argument("--controlled", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--saved", action="store_true", help="Gaze: reuse the last calibration")
     parser.add_argument(
         "--sensitivity", type=float, default=1.0, help="Head reach multiplier (0.5 to 3, default 1)"

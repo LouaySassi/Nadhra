@@ -9,7 +9,7 @@ from .config.settings import ROOT, Settings, tapra_key
 from .interfaces.cli import parse
 
 
-def vision(settings, head, emit, session=None):
+def vision(settings, head, emit, session=None, controlled=False):
     from .adapters.camera.eyetrax import eye_frames
     from .adapters.camera.mediapipe_face import track
     from .adapters.camera.opencv_camera import get_screen_size
@@ -20,9 +20,20 @@ def vision(settings, head, emit, session=None):
     if settings.preview:
         from .interfaces import preview
     gesture = Hold()
+    options = (settings.sensitivity, settings.mouth)
+    if controlled:
+        import threading
+
+        def watch():
+            nonlocal options
+            for line in sys.stdin:
+                data = json.loads(line)
+                options = (data["speed"], data["mouth"])
+
+        threading.Thread(target=watch, daemon=True).start()
     device = settings.device or 0
     frames = (
-        track(device, ms, gesture, settings.sensitivity)
+        track(device, ms, gesture, lambda: options[0])
         if head
         else eye_frames(device, ms, settings.saved)
     )
@@ -34,10 +45,10 @@ def vision(settings, head, emit, session=None):
         gesture,
         get_screen_size(),
         head,
-        settings.mouth and head,
+        (settings.mouth or controlled) and head,
         emit,
         preview,
-        blocked=lambda: bool(session and session.speaking),
+        blocked=lambda: bool(session and session.speaking) or (controlled and not options[1]),
     )
 
 
@@ -99,6 +110,7 @@ def dispatch(args, emit):
             Settings(args.device, args.sensitivity, args.mouth, args.preview, args.saved),
             args.mode == "head",
             emit,
+            controlled=args.controlled,
         )
     elif args.mode == "devices":
         import sounddevice

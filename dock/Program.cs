@@ -12,12 +12,33 @@ public static class Program
     public static void Main(string[] args)
     {
         if (args is ["--check"]) { DockState.Check(); PointerTest.Check(); VoiceTest.Check(); Console.WriteLine("ok"); return; }
+        if(args is ["--render",var path]) { new Application();new Bar().Snapshot(path);return; }
+        using var single = new System.Threading.Mutex(true, @"Local\NadhraDock", out bool first);
+        if (!first) return;
+        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName,"core.py"))) { Directory.SetCurrentDirectory(dir.FullName); break; }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Startup += async (_, _) =>
         {
             try
             {
-                if (args.Length == 0) args = SavedArgs() ?? ["onboarding"];
+                bool widget = args.Length == 0 || args[0]=="bar";
+                if (widget)
+                {
+                    if (args.Length > 1) args=args[1..];
+                    else
+                    {
+                        var profile=SavedArgs();
+                        int index=profile is null ? -1 : Array.IndexOf(profile,"--sensitivity");
+                        string speed=index>=0 && index+1<profile!.Length ? profile[index+1] : "1.0";
+                        args=["head","--mouth","--sensitivity",speed];
+                    }
+                    var bar=new Bar();
+                    bar.Closed += (_,_)=>app.Shutdown();
+                    bar.Show();
+                    await bar.Run(args);
+                    return;
+                }
                 if (args[0] == "onboarding")
                 {
                     var result = await new OnboardingWindow().RunAsync(args.Contains("gaze"), args.Skip(1).Where(arg => arg != "gaze").ToArray());
@@ -27,7 +48,7 @@ public static class Program
                 }
                 await ListenAsync(args);
             }
-            catch (Exception error) { Console.Error.WriteLine(error.Message); app.Shutdown(1); }
+            catch (Exception error) { MessageBox.Show(error.Message,"Nadhra"); app.Shutdown(1); }
         };
         app.Run();
     }

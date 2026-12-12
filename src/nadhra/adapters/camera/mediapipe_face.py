@@ -19,7 +19,7 @@ def detector():
     )
 
 
-def track(device, clock, gesture, sensitivity=1.0):
+def track(device, clock, gesture, sensitivity=lambda: 1.0):
     import cv2
     import mediapipe as mp
 
@@ -49,7 +49,7 @@ def track(device, clock, gesture, sensitivity=1.0):
                 neutral.observe((nose.x, nose.y))
                 yield Frame(now, None)
                 continue
-            pos = move(pos, neutral.origin, (nose.x, nose.y), sensitivity)
+            pos = move(pos, neutral.origin, (nose.x, nose.y), sensitivity())
             jaw = next(
                 (c.score for c in result.face_blendshapes[0] if c.category_name == "jawOpen"), 0
             )

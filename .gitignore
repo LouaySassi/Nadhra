@@ -13,3 +13,4 @@ profile.json
 !.env.example
 .ruff_cache/
 *.egg-info/
+Nadhra.lnk
