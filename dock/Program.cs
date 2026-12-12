@@ -12,7 +12,7 @@ public static class Program
     public static void Main(string[] args)
     {
         if (args is ["--check"]) { DockState.Check(); PointerTest.Check(); VoiceTest.Check(); Console.WriteLine("ok"); return; }
-        if(args is ["--render",var path]) { new Application();new Bar().Snapshot(path);return; }
+        if(args.Length>=2 && args[0]=="--render") { new Application();new Bar().Snapshot(args[1],args.ElementAtOrDefault(2));return; }
         using var single = new System.Threading.Mutex(true, @"Local\NadhraDock", out bool first);
         if (!first) return;
         for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir != null; dir = dir.Parent)

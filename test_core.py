@@ -69,13 +69,13 @@ class RouterTests(unittest.TestCase):
 
     def begin(self):
         self.say("resume")
-        self.say(text="open my biology slides")
+        self.say(text="Nadhra, open my biology slides")
         self.say("select")
 
     def test_starts_paused(self):
         self.hold()
         self.say("down")
-        self.say(text="open my biology slides")
+        self.say(text="Nadhra, open my biology slides")
         self.assertEqual((self.desktop.did, self.tasks, self.router.mode), ([], [], "paused"))
 
     def test_manual(self):
@@ -114,21 +114,42 @@ class RouterTests(unittest.TestCase):
         self.hold(960, 10)
         self.assertEqual((self.desktop.did, self.router.mode), ([("click", 960, 60)], "paused"))
 
+    def test_conversation_never_launches(self):
+        self.say("resume")
+        for phrase in ("open my biology slides", "oh hey close that thing", "don't open chrome",
+                       "Nadhra, don't open Chrome", "click then scroll down"):
+            self.say(text=phrase)
+            self.assertEqual(self.router.mode,"manual")
+            self.assertEqual((self.desktop.did,self.tasks),([],[]))
+        self.say(text="please open Chrome")
+        self.assertEqual(self.desktop.did,[("launch","chrome")])
+
+    def test_hands_free_feedback(self):
+        cues=[]
+        self.router.interactive=True
+        self.router.feedback=lambda kind,**data:cues.append((kind,data))
+        self.hold(960,10)
+        self.hold(200,350)
+        self.say("pause")
+        self.hold(220,320)
+        self.assertEqual(cues,[("ripple",{"x":200,"y":350})])
+        self.assertEqual(self.router.mode,"paused")
+
     def test_task_needs_a_yes(self):
         self.say("resume")
         self.say(text="two words")
         self.assertEqual(self.router.mode, "manual")
         for cancel in (lambda: self.say("back"), lambda: self.say(text="some other people talking"),
                        lambda: self.router.handle(dict(type="reset", source="voice"))):
-            self.say(text="open my biology slides")
+            self.say(text="Nadhra, open my biology slides")
             self.assertEqual(self.router.mode, "confirm")
             cancel()
             self.assertEqual((self.router.mode, self.tasks), ("manual", []))
-        self.say(text="open my biology slides")
+        self.say(text="Nadhra, open my biology slides")
         self.now += CONFIRM+1
         self.router.tick()
         self.assertEqual(self.router.mode, "manual")
-        self.say(text="open my biology slides")
+        self.say(text="Nadhra, open my biology slides")
         self.hold()
         self.assertEqual((self.tasks, self.router.mode, self.desktop.did), (["open my biology slides"], "auto", []))
 
@@ -140,7 +161,7 @@ class RouterTests(unittest.TestCase):
         self.say(text="Open my email.")
         self.assertEqual((self.desktop.did, self.router.mode, self.tasks), ([("launch", "https://mail.google.com/")], "manual", []))
         self.assertEqual(self.shown[-1], ("Opening Gmail", "done"))
-        self.say(text="open my biology slides")
+        self.say(text="Nadhra, open my biology slides")
         self.say(text="open chrome")  # an answer other than yes cancels, it opens nothing
         self.assertEqual((len(self.desktop.did), self.router.mode), (1, "manual"))
         self.begin()
@@ -204,7 +225,7 @@ class AgentTests(unittest.TestCase):
             return response
         record = lambda name: lambda *args: self.did.append((name, *args))
         with patch.object(requests.adapters.HTTPAdapter, "send", send), patch.dict(os.environ, GEMINI_API_KEY=key), patch.multiple(
-                agent, SETTLE=0, RETRY=(0, 0)), patch.multiple(
+                agent, SETTLE=0, RETRY=(0, 0), read_key=lambda name: key), patch.multiple(
                 desktop, size=lambda: (2560, 1440), screenshot=lambda: Image.new("RGB", (2560, 1440)), move=record("move"),
                 click=record("click"), press=record("press"), type_text=record("type"), scroll=record("scroll"), drag=record("drag"),
                 launch=launch or record("launch"), terminal_focused=lambda: terminal), contextlib.redirect_stderr(self.log):

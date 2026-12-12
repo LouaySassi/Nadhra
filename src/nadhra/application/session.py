@@ -62,6 +62,8 @@ class Demo:
             except Empty:
                 break
             kind = event.pop("type")
+            if kind in ("audio_level", "processing"):
+                continue
             event.pop("v")
             age = ms() - event.pop("t_ms")
             if self.failed or age > 500:

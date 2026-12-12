@@ -18,6 +18,14 @@ Double-click **Nadhra** in the project folder or run `.\dock.cmd`. The top bar o
 - **Settings** changes reach live. **?** closes the bar and its worker processes. Every normal launch starts with voice off and uses the head sensitivity from onboarding if available.
 - After setup, run `.\build-app.ps1` to build the windowed app and create the shortcut on this PC. The shortcut depends on the project folder, Python environment, models and .NET 8 Desktop Runtime. Rebuild after moving the folder or changing WPF code.
 
+### Reading the bar
+
+The bar shows the live microphone level during speech, then processing status, the transcript and the outcome. A green result stays for five seconds. A red error stays for seven seconds with a brief shake when Windows motion is enabled. A new command replaces the previous message. The card and pointer ring pass clicks through to Windows. The ring fills during the mouth hold. A green ripple means Core issued the click.
+
+Try **please scroll down**, **اهبط شوية** or **ouvre Gmail**. Commands must match a whole supported phrase. Saying “don't click” or mentioning “close” in a conversation has no direct action. For an agent task, say **Nadhra, open my biology slides** in one utterance. Hold your mouth open or say **select** to authorize, or use **back** to cancel. No dialog is required. The prefix is checked after transcription, so it does not prevent Tapra audio uploads.
+
+The microphone pipeline applies an 80 Hz high-pass filter and mild attenuation near the calibrated noise floor. For comparison, set `$env:NADHRA_AUDIO_FILTER='0'` in PowerShell before starting the dock. Set it back to `'1'` to restore filtering. Nearby voices can still trigger recognition.
+
 ## Run the demo
 
 Already installed? Run **`.\run.cmd`** in PowerShell from the repository root. This starts head pointing, mouth confirmation and local Vosk in one preview. Stay quiet until voice is ready, then try a command. Esc closes both workers. The status bar shows recognized candidates. No Windows actions are executed.
@@ -77,7 +85,7 @@ To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd on
 |---|---|---|
 | Hold your mouth open, or say a command | Manual | One immediate action: click, Page Down, Page Up or back (Alt+Left) |
 | Say "open", افتح, حل or "ouvre" and a name from [shortcuts.py](shortcuts.py) | Manual | That app or site opens at once, without AI |
-| Say three or more other words | Autonomous | The dock reads the request back. Confirm with select or resume and Gemini carries it out. Back, other speech or 15 seconds cancels |
+| Say **Nadhra** or **نظرة** followed by a request | Autonomous | The dock reads the request back. Confirm with select or resume and Gemini carries it out. Back, other speech or 15 seconds cancels |
 
 Explicit legacy worker commands start paused. The desktop bar starts active. **F8**, or a mouth hold at the top middle of the screen, resumes and pauses. So do the resume and pause commands. Pausing stops a running task before its next action. A lost sensor or a failed task also pauses. A mouth hold during speech is ignored, because speaking opens the mouth.
 
@@ -274,7 +282,7 @@ Head and eye tracking are **alternative** camera modes. We chose head tracking f
 | Head and face | [Head tracking](src/nadhra/vision/head_tracking.py) uses MediaPipe landmarks and the jawOpen score. Mirrored nose displacement drives the pointer. A nonlinear gain improves reach, a dead zone limits jitter and smoothing reduces sudden jumps. |
 | Selection | A five-sample median stabilizes coordinates. The Hold state machine remembers the stable point at jaw onset, starts timing at 0.30, tolerates small dips and requires closure below 0.14 to rearm. Large movement or tracking loss cancels a pending hold. |
 | Gaze | [EyeTrax](https://github.com/ck-zhang/EyeTrax) fits a user-specific mapping from facial features to screen coordinates. Recalibrate after changing posture. Accuracy on small controls remains a limitation. |
-| Speech | [Voice pipeline](src/nadhra/application/voice_pipeline.py) reads mono 16 kHz PCM in 30 ms blocks. Three active blocks trigger onset. About 390 ms of quiet ends a phrase. Utterances over four seconds reset. |
+| Speech | [Voice pipeline](src/nadhra/application/voice_pipeline.py) reads mono 16 kHz PCM in 30 ms blocks. Three active blocks trigger onset. About 600 ms of quiet ends a phrase. Utterances over twelve seconds reset. |
 | Recognition | [Vosk](https://github.com/alphacep/vosk-api) uses the [LinTO Tunisian model](https://huggingface.co/linagora/linto-asr-ar-tn-0.1) locally. [Tapra adapter](src/nadhra/adapters/speech/tapra.py) submits short clips to the [Tapra API](https://www.tapra.tn/docs). Both feed the same matcher. |
 
 **Design choices.** The sensor adapters translate different library outputs into one event contract. Separate producer processes let camera tracking continue while speech decoding waits. A state machine prevents repeated selections during one mouth opening. The core is the single intended owner of desktop actions, so each sensor can be tested independently.

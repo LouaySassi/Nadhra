@@ -18,7 +18,9 @@ class Workers(unittest.TestCase):
     def test_key_precedence(self):
         with (
             patch.object(Path, "is_file", return_value=True),
-            patch.object(Path, "read_text", return_value="TAPRA_API_KEY=fixture\nGEMINI_API_KEY=other"),
+            patch.object(
+                Path, "read_text", return_value="TAPRA_API_KEY=fixture\nGEMINI_API_KEY=other"
+            ),
             patch.dict(os.environ, TAPRA_API_KEY="", GEMINI_API_KEY=""),
         ):
             root = Path("fixture")
@@ -44,11 +46,20 @@ class Workers(unittest.TestCase):
         mic = Mock(read_available=0)
         mic.read.side_effect = [(b"x", False)] * 3 + [(b"", False)]
         emit = Mock()
-        clock = iter([30, 60, 90, 480, 2500])
+        clock = iter([30, 60, 90, 690, 2500])
         with self.assertRaises(StopIteration):
-            listen(mic, lambda m: (1, bool), Mock(), Mock, True, lambda: next(clock), emit)
+            listen(
+                mic,
+                lambda m: (1, lambda b: (b, bool(b), 0.0)),
+                Mock(),
+                Mock,
+                True,
+                lambda: next(clock),
+                emit,
+            )
         self.assertEqual(
-            [c.args[0] for c in emit.call_args_list], ["ready", "speech_start", "reset"]
+            [c.args[0] for c in emit.call_args_list],
+            ["ready", "speech_start", "audio_level", "audio_level", "processing", "reset"],
         )
 
     def test_text(self):
@@ -56,9 +67,17 @@ class Workers(unittest.TestCase):
         mic.read.side_effect = [(b"x", False)] * 3 + [(b"", False)]
         emit = Mock()
         decoder = Mock(return_value=Mock(finish=lambda: "ouvre mon cours"))
-        clock = iter([30, 60, 90, 480, 500])
+        clock = iter([30, 60, 90, 690, 800])
         with self.assertRaises(StopIteration):
-            listen(mic, lambda m: (1, bool), Mock(), decoder, False, lambda: next(clock), emit)
+            listen(
+                mic,
+                lambda m: (1, lambda b: (b, bool(b), 0.0)),
+                Mock(),
+                decoder,
+                False,
+                lambda: next(clock),
+                emit,
+            )
         self.assertEqual(emit.call_args.args[0], "reject")
         self.assertEqual(emit.call_args.kwargs["text"], "ouvre mon cours")
 

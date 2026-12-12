@@ -20,6 +20,8 @@ def supervise(router, events, commands, emit):
     speed = 1.0
     tier = "local"
     router.interactive = True
+    router.feedback = emit
+    holding = False
     router.mouth = False
     last_frame = 0
     previous = None
@@ -166,7 +168,7 @@ def supervise(router, events, commands, emit):
                     event = event["data"]
                     if event is None:
                         stop(name)
-                        event = {"type": "exit"}
+                        event = {"type": "exit", "source": name}
                     elif name == "camera" and event["type"] == "gaze":
                         last_frame = event["capture_ms"]
                         camera = (
@@ -174,11 +176,34 @@ def supervise(router, events, commands, emit):
                             if event["x"] is not None and ms() - last_frame <= 500
                             else "lost"
                         )
+                        progress = (
+                            event.get("hold", 0)
+                            if camera == "live"
+                            and not router.speech
+                            and router.mode == "manual"
+                            and router.mouth
+                            else 0
+                        )
+                        if progress or holding:
+                            emit("hold", progress=progress)
+                        holding = bool(progress)
                     elif name == "voice" and event["type"] == "ready":
                         voice = "live"
+                    elif name == "voice":
+                        kind = event["type"]
+                        if kind == "audio_level":
+                            emit("audio_level", level=event["level"])
+                            continue
+                        if kind == "processing":
+                            emit("processing")
+                            continue
+                        if kind in ("intent", "reject"):
+                            emit("heard", text=event.get("text", ""))
                 if event:
                     try:
                         router.handle(event)
+                        if event.get("reason"):
+                            router.show(event["reason"] + " · Try again", "trouble")
                     except OSError:
                         router.enter("paused", "Windows action failed", "trouble")
             status()

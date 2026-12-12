@@ -1,6 +1,6 @@
 """Nadhra Core: routes input events to manual control or to the autonomous agent, and tells the dock what to show.
 
-Known commands, gestures and shortcuts run at once as manual control. A longer phrase is a task: it is read back,
+Known commands, gestures and shortcuts run at once as manual control. An explicit Nadhra request is a task: it is read back,
 and only starts on the agent once confirmed. See "Core" in README.md for the rules.
 """
 import contextlib
@@ -14,6 +14,7 @@ from pathlib import Path
 
 import shortcuts
 from inputs import JsonLines, ms
+from nadhra.voice.intent_matcher import command_text, request
 
 emit = JsonLines(sys.stdout, ms)
 
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parent
 FRESH = 500          # oldest usable pointer position or gesture
 LATE = 2500          # oldest usable end of speech
 CONFIRM = 15000      # how long a task waits for a yes
-TASK_WORDS = 3       # shorter unknown phrases are misheard commands, not tasks
+
 
 class Router:
     """One thread calls it. Paused, manual, confirm (a task awaits a yes) or auto (the agent is working)."""
@@ -35,6 +36,7 @@ class Router:
         self.task = self.step = ""
         self.deadline = 0
         self.mode = mode
+        self.feedback = lambda *a, **kw: None
         self.interactive = False
         self.mouth = True
         self.rest()
@@ -44,7 +46,7 @@ class Router:
         if self.question:
             self.show(self.question[0], "listening")
         elif self.mode == "confirm":
-            self.show(f"Do “{self.task}”?", "listening")
+            self.show(f"Hold mouth open or say select to start · {self.task}", "listening")
         elif self.mode == "auto":
             self.show(self.step, "listening")
         else:
@@ -103,7 +105,9 @@ class Router:
 
     def on_exit(self, event):
         # A sensor is gone, so nothing may keep acting on what it said.
-        self.enter("paused", "Listening stopped", "trouble")
+        problem = {"voice":"Voice unavailable · Check microphone or provider",
+                   "camera":"Camera unavailable · Check your webcam"}
+        self.enter("paused", problem.get(event.get("source"),"Listening stopped"), "trouble")
 
     def on_ready(self, event):
         self.rest()
@@ -144,8 +148,7 @@ class Router:
         if target and start - target[0] > FRESH:
             target = None
         self.speech = start, self.desktop.foreground(), target and target[1:]
-        if self.mode != "paused":
-            self.show("Listening…", "listening")
+        self.show("Listening…", "listening")
 
     def on_reset(self, event):
         if event["source"] == "voice":
@@ -161,11 +164,11 @@ class Router:
     def on_intent(self, event):
         intent, speech, self.speech = event["intent"], self.speech, None
         if intent == "pause":  # always obeyed, however late
-            return self.enter("paused")
+            return self.enter("paused", "Control paused")
         if speech is None or speech[0] != event["start_ms"] or self.clock() - event["end_ms"] > LATE:
-            return self.rest()
+            return self.show("Command expired · Try again", "trouble")
         if self.mode == "paused":
-            return self.enter("manual", "Ready") if intent == "resume" else self.rest()
+            return self.enter("manual", "Ready") if intent == "resume" else self.show("Paused · Say resume", "idle")
         if self.asking:
             return self.yes() if intent in ("select", "resume") else self.no()
         if self.mode == "auto":
@@ -183,16 +186,20 @@ class Router:
                  and speech[1] == self.desktop.foreground())
         if self.asking:
             self.no()
+        elif self.mode == "paused":
+            self.show("Paused · Say resume", "idle")
         elif self.mode != "manual":
             self.rest()
-        elif fresh and (place := shortcuts.find(text)):
+        elif not fresh:
+            self.show("Context changed or command expired · Try again","trouble")
+        elif place := shortcuts.find(command_text(text)):
             self.desktop.launch(place[1])
             self.show(f"Opening {place[0]}", "done")
-        elif fresh and len(text.split()) >= TASK_WORDS:
-            self.task, self.deadline = text, self.clock() + CONFIRM
+        elif task := request(text):
+            self.task, self.deadline = task, self.clock() + CONFIRM
             self.enter("confirm")
         else:
-            self.show("Not recognized", "trouble")
+            self.show("Command not recognized · Try again" if text else "No clear speech · Try again", "trouble")
 
     def act(self, intent, target):
         """Manual control: one command, one action."""
@@ -201,10 +208,12 @@ class Router:
                 return self.show("No target", "trouble")
             self.desktop.move(*target)
             self.desktop.click()
+            if self.interactive:
+                self.feedback("ripple", x=target[0], y=target[1])
         else:
             # Page keys also turn slides.
             self.desktop.press({"down": "Page_Down", "up": "Page_Up", "back": "alt+Left"}[intent])
-        self.show(intent.capitalize(), "done")
+        self.show({"up":"Page up", "down":"Page down", "select":"Clicked", "back":"Back"}[intent], "done")
 
     # From the agent's thread, through the queue
     def on_agent(self, event):

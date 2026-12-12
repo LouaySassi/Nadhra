@@ -1,7 +1,7 @@
 import sys
 from collections.abc import Callable
 
-from nadhra.config.defaults import MAX_DELAY_MS
+from nadhra.config.defaults import MAX_DELAY_MS, SILENCE_MS
 from nadhra.domain.ports import Decoder, Publish
 from nadhra.voice.intent_matcher import match
 from nadhra.voice.segmentation import Segment
@@ -13,6 +13,8 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
     emit("ready", source="voice", noise_rms=floor)
     rec = None
     segment = Segment()
+    meter_at = 0
+    discard_until = 0
     while True:
         data, lost = mic.read(480)
         now = ms()
@@ -20,10 +22,15 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
             rec = None
             segment = Segment()
             drain(mic)
-            emit("reset", source="voice")
+            emit("reset", source="voice", reason="Audio interrupted")
             continue
-        block = bytes(data)
-        active = detect(block)
+        block, active, level = detect(bytes(data))
+        if discard_until:
+            if active:
+                discard_until = now + SILENCE_MS
+            if now < discard_until:
+                continue
+            discard_until = 0
         if rec is None:
             block = segment.begin(block, active, now)
             if block is None:
@@ -31,6 +38,9 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
             start = segment.start
             emit("speech_start", start_ms=start)
             rec = factory()
+        if now >= meter_at:
+            emit("audio_level", level=level)
+            meter_at = now + 90
         rec.feed(block)
         state = segment.state(now, active)
         if state == "listening":
@@ -39,8 +49,11 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
         segment = Segment()
         if state == "reset":
             rec = None
-            emit("reset", source="voice")
+            # Never interpret the last few words of an overlong request as a new command.
+            discard_until = now + SILENCE_MS
+            emit("reset", source="voice", reason="Speech too long")
             continue
+        emit("processing")
         text = rec.finish()
         rec = None
         if online:
@@ -48,7 +61,7 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
         delay = ms() - last
         if delay > MAX_DELAY_MS:
             print("Late transcript discarded", file=sys.stderr)
-            emit("reset", source="voice")
+            emit("reset", source="voice", reason="Recognition too slow")
             continue
         intent = match(text)
         print(repr(text), file=sys.stderr)

@@ -14,7 +14,14 @@ namespace Nadhra.Dock;
 public partial class Bar : Window
 {
     private Process? core;
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(5) };
+    private readonly SpeechCue feedback = new();
+    private readonly PointerCue pointer = new();
+    private string? transcript;
+    private bool waiting;
+    private bool closing;
+    private bool faceWarning;
+    private DateTime errorUntil;
     private string mode="starting", camera="off", voice="off", tier="local", source="head";
     private bool mouth;
     private double speed=1;
@@ -24,6 +31,7 @@ public partial class Bar : Window
     public Bar()
     {
         InitializeComponent();
+        SizeChanged += (_,_)=>feedback.Top=Top+ActualHeight-12;
         Top=SystemParameters.WorkArea.Top;
         SizeChanged += (_,_) => Left=SystemParameters.WorkArea.Left+(SystemParameters.WorkArea.Width-ActualWidth)/2;
         if (SystemParameters.WorkArea.Width<720)
@@ -34,7 +42,10 @@ public partial class Bar : Window
         };
         timer.Tick += (_,_) => {timer.Stop();notice=null; Render();};
         Closing += (_,_) => {
+            closing=true;
             timer.Stop();
+            feedback.Close();
+            pointer.Close();
             if(core is {HasExited:false}) {
                 try { core.Kill(entireProcessTree:true); } catch(InvalidOperationException) {}
             }
@@ -58,23 +69,60 @@ public partial class Bar : Window
         };
         core.BeginErrorReadLine();
         while(await core.StandardOutput.ReadLineAsync() is { } line) {
+            if(closing)return;
             if(DockState.From(line) is { } message) { Notify(message); continue; }
             using var doc=JsonDocument.Parse(line);
             var e=doc.RootElement;
-            if(e.GetProperty("type").GetString()!="controls")continue;
+            switch(e.GetProperty("type").GetString()){
+                case "heard": transcript=e.GetProperty("text").GetString()??""; continue;
+                case "audio_level": feedback.Level(e.GetProperty("level").GetDouble());continue;
+                case "processing":
+                    waiting=true;
+                    feedback.Present("Understanding speech…","","process");
+                    continue;
+                case "hold": pointer.Draw(e.GetProperty("progress").GetDouble());continue;
+                case "ripple": pointer.Draw(1,true,e.GetProperty("x").GetDouble(),e.GetProperty("y").GetDouble());continue;
+                case "controls":break;
+                default:continue;
+            }
             string Field(string key)=>e.GetProperty(key).GetString()!;
+            var oldCamera=camera;
+            var oldVoice=voice;
             mode=Field("mode");camera=Field("camera");voice=Field("voice");tier=Field("tier");source=Field("source");
             speed=e.GetProperty("speed").GetDouble();mouth=e.GetProperty("mouth").GetBoolean();
+            if(camera!="live"||!mouth||mode!="manual")pointer.Clear();
+            if(camera!="lost" && faceWarning){
+                feedback.Dismiss();
+                faceWarning=false;
+            }
+            if(camera=="lost" && oldCamera=="live" && !waiting && mode=="manual" && DateTime.UtcNow>=errorUntil){
+                faceWarning=true;
+                feedback.Present("Face lost","Face the camera to continue","warn");
+            }
+            if(voice=="off" && oldVoice!="off" && waiting){
+                waiting=false;transcript=null;feedback.Dismiss();
+            }
             Render();
         }
+        if(closing)return;
         ended=true;
+        pointer.Clear();
+        feedback.Present("Core stopped","Restart Nadhra","error");
         Render();
     }
 
-    internal void Snapshot(string path)
+    internal void Snapshot(string path,string? example=null)
     {
         mode="manual";camera="live";mouth=true;
-        Options.Visibility=Visibility.Visible;
+        if(example==null)Options.Visibility=Visibility.Visible;
+        else{
+            voice="live";
+            bool error=example=="error";
+            feedback.Present(error?"Command not recognized · Try again":"Opening YouTube",error?"اهبط للصفحة هذي":"حل اليوتيوب",error?"error":"done",true);
+            var sample=(FrameworkElement)feedback.Content;
+            feedback.Content=null;
+            Layout.Children.Add(sample);
+        }
         Render();
         Layout.Measure(new Size(900,400));
         Layout.Arrange(new Rect(Layout.DesiredSize));
@@ -89,8 +137,25 @@ public partial class Bar : Window
 
     private void Notify(DockState state)
     {
+        if(closing)return;
         timer.Stop();
+        var text=state.Text;
+        faceWarning=false;
+        if(state.Mood==Mood.Trouble)errorUntil=DateTime.UtcNow.AddSeconds(7);
+        if(text=="Listening…"){
+            waiting=true;transcript=null;pointer.Clear();
+            feedback.Present("Listening","","listen");
+        }else if(state.Mood==Mood.Listening){
+            waiting=false;
+            feedback.Present(text,transcript!=null && !text.Contains(transcript)?transcript:"","agent");
+        }else if(transcript!=null||state.Mood==Mood.Trouble||waiting||mode is "auto" or "confirm"){
+            waiting=false;
+            if(text.Length==0)feedback.Dismiss();
+            else feedback.Present(text,transcript??"",state.Mood==Mood.Trouble?"error":state.Mood==Mood.Idle?"warn":"done");
+        }
+        transcript=null;
         notice=string.IsNullOrEmpty(state.Text)||state.Text=="Paused"?null:state;
+        timer.Interval=TimeSpan.FromSeconds(state.Mood==Mood.Trouble?7:5);
         if(notice is {Mood:not Mood.Listening})timer.Start();
         Render();
     }
@@ -119,8 +184,13 @@ public partial class Bar : Window
             camera=="lost"?"Face the camera and hold still":voice=="starting"?"Starting microphone…":
             camera=="off" && voice=="off"?"Choose Head or Voice to start":
             (camera=="live"?"Tracking":"Voice only")+(voice=="live"?"  ·  "+(tier=="local"?"Local voice":"Tapra "+tier):"")+"  ·  F8 to pause");
-        Dot.Fill=Brush(ended||paused||camera=="lost"||notice?.Mood==Mood.Trouble?"#FFCB75":"#68E5C5");
-        Status.Text=text;
+        Dot.Fill=Brush(ended||notice?.Mood==Mood.Trouble?"#FF909A":paused||camera=="lost"||camera=="starting"||voice=="starting"?"#FFCB75":mode=="auto"?"#CEB5FF":"#68E5C5");
+        Status.Text=ended?text:paused?"Paused  ·  F8 or hold at top center to resume":
+            camera=="lost"?"Face the camera and hold still":
+            mode=="auto"?"Assistant working  ·  Pause to stop":
+            mode=="confirm"?"Say select to start or back to cancel":
+            waiting?"Voice active":notice is {Mood:Mood.Trouble}? "Action not completed":
+            camera=="live" && notice!=null?"Tracking  ·  F8 to pause":text;
     }
 
     private static SolidColorBrush Brush(string hex)=>new((Color)ColorConverter.ConvertFromString(hex));
