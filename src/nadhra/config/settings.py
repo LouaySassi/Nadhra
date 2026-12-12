@@ -14,12 +14,16 @@ class Settings:
     saved: bool = False
 
 
-def tapra_key(root=ROOT):
-    key = os.getenv("TAPRA_API_KEY", "").strip()
+def read_key(wanted, root=ROOT):
+    key = os.getenv(wanted, "").strip()
     if not key and (root / ".env").is_file():
         for line in (root / ".env").read_text(encoding="utf-8-sig").splitlines():
             name, _, value = line.partition("=")
-            if name.strip() == "TAPRA_API_KEY":
+            if name.strip() == wanted:
                 key = value.strip().strip("'\"")
                 break
     return key
+
+
+def tapra_key(root=ROOT):
+    return read_key("TAPRA_API_KEY", root)

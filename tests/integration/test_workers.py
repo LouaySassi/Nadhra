@@ -9,7 +9,7 @@ from nadhra.adapters.transport.jsonl import JsonLines
 from nadhra.application.vision_pipeline import run
 from nadhra.application.voice_pipeline import listen
 from nadhra.bootstrap import voice
-from nadhra.config.settings import tapra_key
+from nadhra.config.settings import read_key, tapra_key
 from nadhra.domain.types import Frame
 from nadhra.vision.gestures import Hold
 
@@ -18,11 +18,12 @@ class Workers(unittest.TestCase):
     def test_key_precedence(self):
         with (
             patch.object(Path, "is_file", return_value=True),
-            patch.object(Path, "read_text", return_value="TAPRA_API_KEY=fixture"),
-            patch.dict(os.environ, TAPRA_API_KEY=""),
+            patch.object(Path, "read_text", return_value="TAPRA_API_KEY=fixture\nGEMINI_API_KEY=other"),
+            patch.dict(os.environ, TAPRA_API_KEY="", GEMINI_API_KEY=""),
         ):
             root = Path("fixture")
             self.assertEqual(tapra_key(root), "fixture")
+            self.assertEqual(read_key("GEMINI_API_KEY", root), "other")
             os.environ["TAPRA_API_KEY"] = "override"
             self.assertEqual(tapra_key(root), "override")
 

@@ -1,4 +1,4 @@
-"""Time requests the way Core handles them. Calls the real Claude API, which is billed.
+"""Time requests the way Core handles them. Calls the real Gemini API and counts against its free limits.
 
 latency.py                    shortcuts and one-call plans for REQUESTS. Opens nothing and sends no screenshot.
 latency.py --screen "task"    one task on the real desktop, with the screenshot loop alone and then with the plan first.
@@ -11,8 +11,6 @@ from statistics import median
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-import anthropic
 
 import agent
 import desktop
@@ -32,7 +30,7 @@ REQUESTS = [
     ("remplis ce formulaire", False),
 ]
 
-def plans(client):
+def plans(session):
     waits = []
     for request, expected in REQUESTS:
         opened, start = [], time.perf_counter()
@@ -40,7 +38,7 @@ def plans(client):
             kind, finished, opened = "shortcut", True, [place[1]]
         else:
             with patch.object(desktop, "launch", opened.append):
-                kind, finished = "plan", agent.plan(client, request, threading.Event())[0]
+                kind, finished = "plan", agent.plan(session, request, threading.Event())[0]
         seconds = time.perf_counter()-start
         if kind == "plan":
             waits.append(seconds)
@@ -61,12 +59,12 @@ def screen(task):
         print(f"{time.perf_counter()-start:6.2f} s  {name}: {result}", flush=True)
 
 if __name__ == "__main__":
-    client = anthropic.Anthropic(timeout=90)
     try:
-        client.models.list(limit=1)  # free
-    except (TypeError, anthropic.AuthenticationError):
-        sys.exit("Claude sign-in needed: run ant auth login or set ANTHROPIC_API_KEY")
+        session = agent.connect()
+        agent.call(session, threading.Event(), input="Say ok", store=False)  # also opens the connection, as in a running Core
+    except agent.Failed as error:
+        sys.exit(f"{error}. Put GEMINI_API_KEY in .env, from https://aistudio.google.com/apikey")
     if sys.argv[1:2] == ["--screen"] and len(sys.argv) == 3:
         screen(sys.argv[2])
     else:
-        plans(client)
+        plans(session)
