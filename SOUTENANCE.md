@@ -1,5 +1,5 @@
 # Nadhra • Soutenance technique de 5 minutes
-Si vous utilisez le mode tête, expliquez que MediaPipe suit la position du nez par rapport au centre initial. Une ouverture prolongée de la bouche propose une sélection. Le regard via EyeTrax est un mode séparé. Si vous choisissez Fennec, précisez que la détection de parole reste locale et que les extraits audio sont envoyés à Punica. Seul le mode Vosk fonctionne hors ligne. Adaptez les passages ci-dessous à la démonstration réelle.
+Si vous utilisez le mode tête, expliquez que MediaPipe suit la position du nez par rapport au centre initial. Une ouverture prolongée de la bouche propose une sélection. Le regard via EyeTrax est un mode séparé. Si vous choisissez Tapra Scribe, précisez que la détection de parole reste locale et que les extraits audio sont envoyés à Tapra. Seul le mode Vosk fonctionne hors ligne. Adaptez les passages ci-dessous à la démonstration réelle.
 ## 0:00–0:35 | Besoin
 Un enseignant utilise ses pieds pour travailler sur ordinateur. Quelle tâche pourrait-il accomplir avec moins d’effort ? Montrer une tâche précise. Ne pas revendiquer une validation utilisateur sans essai avec lui.
 

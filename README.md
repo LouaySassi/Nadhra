@@ -1,25 +1,125 @@
-# Nadhra • Windows input lab
-## Demo update
-Run `.\run.cmd head --preview --mouth`. Center your face for 20 frames. Move your nose to aim, wait for green, then open your mouth to 0.30 and hold for 350 ms. The ring marks progress at the locked position. Close below 0.14 to rearm. SELECT means a candidate, no Windows action. Esc exits. Head and gaze are alternative camera modes. Omit --mouth when speaking. The core receives the same gaze coordinates from either process. A new event has type gesture, source head, gesture mouth_hold, intent select, x, y and capture_ms. Validate freshness, active target and pause state. Disable dwell when using mouth confirmation.
+﻿# Nadhra | نظرة
 
-Voice is optional. Stay quiet for the first second. Local Vosk remains the default. Use `.\run.cmd voice --fennec --sample` to send five seconds of the included recording to Punica once (metered, no microphone). The live option `.\run.cmd voice --fennec` sends detected clips including nearby voices and brief pre-roll to Punica and consumes credits. Use only with permission. Enter your key at the hidden prompt or supply PUNICA_API_KEY locally. No files saved. Pause between commands until the result appears. Audio during a request is discarded. Responses later than 2.2 seconds from last speech are dropped. Network errors stop the voice process. Keep pause independent. Never claim fully offline speech when using Fennec.
-Run PowerShell in this folder. On a second laptop copy the tracked files only, install Git and uv, then run ` .\setup.cmd ` online once. The cloned Vosk source is for inspection. Runtime uses the Windows wheel. MediaPipe supplies OpenCV contrib, which already provides cv2 for EyeTrax.
+**Hands-free input for Windows using an ordinary webcam and, optionally, a microphone.** Nadhra is a two-person AI for Inclusion hackathon project focused on people who find a mouse or keyboard difficult to use.
 
-## Independent tests
-- `.\run.cmd mock` emits simulated selection then tracking reset. Python 3.12 alone can also run `python inputs.py mock`.
-- `.\run.cmd check` tests a blank frame, silence and matching. No sensor access.
-- `.\.venv\Scripts\python.exe -X utf8 sample.py` measures file decoding excluding model loading. RTF below 1 means faster than playback.
-- `.\run.cmd devices` lists audio devices. Run `.\run.cmd voice` and wait for ready. Optional `--device 1`. Speak one command and pause. Read transcript on stderr and intent or reject on stdout. Ctrl+C exits. Try وقف / كمل / اهبط / اطلع / اختار / ارجع and then French. Edit WORDS only for distinctive variants. Never map arbitrary fragments. The recognizer may output Arabic script even for French.
-- `.\run.cmd gaze --preview` on one display with other camera apps closed. Optional `--device 0`. Look at each calibration dot without moving your head. Then look at the nine circles. Green indicates five estimates within 80 px of the median, orange means unstable. Stable can still be wrong. Esc exits preview. Recalibrate after moving.
-- Open a second terminal and repeat voice during preview. No mouse or keyboard actions are generated. No recordings stored by the adapters. Transcripts are visible in terminal. Do not retain logs without consent.
+The project started with a university professor who operates his computer with his feet. We want him to be able to navigate teaching materials, select controls and switch between his usual applications without having to speak over a lecture. A quiet interaction must work on its own. Short voice commands in Tunisian Arabic (Derja) and French can offer shortcuts when speaking is convenient.
 
-## Core contract v1
-Launch two local Python subprocesses with inputs.py gaze and inputs.py voice, cwd here, UTF-8. Read stdout continuously as JSON Lines in separate readers. Inherit stderr. One PC, monotonic milliseconds, t_ms at emission. Never compare clocks across laptops.
-- gaze gives capture_ms (frame read), x/y in screen pixels from top left, width/height and stable. Null or unstable means no selectable target. Keep a short history. Reject stale samples even if stable.
-- speech_start gives start_ms (estimated first voiced frame). Snapshot foreground window and latest stable gaze at or just before onset. Allow for cross-stream delivery order.
-- intent gives same start_ms, end_ms, delay_ms from last observed voiced block, and intent in pause/resume/up/down/select/back. This is a candidate. Only select requires gaze. Bind once to original target. Reject changed window, duplicates and expired results. Never select at current cursor by default.
-- reject, reset, EOF, timeouts or invalid data cancel pending selection. Require explicit resume after failure. The core owns safety, mode, confirmation and execution. Voice pause alone is insufficient as an emergency stop.
-- ready is informational. Gaze is available only after valid samples. Mock is a fixture, never connect it to live desktop actions.
+**Repository status — input prototype.** This code tracks a pointer, recognizes candidate selections and emits events. The preview draws a circle and displays SELECT. It never clicks, types or changes the Windows cursor. The second workstream, Nadhra Core, owns desktop actions, pause, recovery and an accessible toolbar. That work is outside this repository.
 
-## Compare laptops
-Use the same mic if possible, same lighting, scale, distance and independent calibration. Plug in. Run 6 commands × 5 randomized trials per machine plus 10 unrelated phrases, then repeat under combined load. Count correct / rejected / wrong separately. Report p95 delay (29th sorted out of 30), resets and false intents. Look at each circle three times for two seconds, count hits inside the intended circle after settling. Pick fewer wrong actions first, then higher success and lower p95. Rehearse offline with models already loaded.
+[Run the demo](#run-the-demo) · [Architecture](#architecture) · [Core integration](#core-integration) · [French jury notes](SOUTENANCE.md)
+
+## Run the demo
+
+On Windows, install [Git](https://git-scm.com/downloads/win) and [uv](https://docs.astral.sh/uv/). Use one display, a front-facing camera and even lighting. In PowerShell run
+
+~~~powershell
+git clone https://github.com/LouaySassi/Nadhra.git
+cd Nadhra
+.\setup.cmd
+.\run.cmd head --preview --mouth
+~~~
+
+Setup needs internet. It creates a Python 3.12 environment, installs pinned dependencies, clones upstream sources and downloads the MediaPipe face model, Tunisian Vosk archive (about 542 MB) and sample recording. It checks the archive's SHA-256 before extraction. Model files and the environment stay outside Git. Once installed, the camera and local speech modes work offline on CPU.
+
+1. Face the screen comfortably. The first 20 tracked frames establish the neutral position.
+2. Move your head toward a circle. Green indicates stability, not proof that you reached the intended target.
+3. With the pointer steady, open your mouth. The target locks before the jaw movement can shift it. Hold for 350 ms until the ring completes and SELECT appears.
+4. Close your mouth to rearm. Press Esc to exit. Restart to recenter.
+
+If corners feel too far away, run `.\run.cmd head --preview --mouth --sensitivity 1.3`. The default is 1.0 and the range is 0.5–3.0. Use `--device 1` for another camera. For noisy rooms or a lecture, leave voice off. When testing speech, omit `--mouth` to avoid treating speech as a click.
+
+| Command | Purpose |
+|---|---|
+| `.\run.cmd check` | Load both local pipelines and check a blank frame, silence and command matching |
+| `.\run.cmd mock` | Simulate a selection and reset without opening sensors |
+| `.\run.cmd head --mouth` | Stream pointer and selection events to the core without a preview |
+| `.\run.cmd gaze --preview` | Experimental nine-point EyeTrax calibration and gaze preview |
+| `.\run.cmd devices` | List audio devices |
+| `.\run.cmd voice` | Local LinTO Vosk microphone recognition, optionally add `--device 1` |
+| `.\.venv\Scripts\python.exe -X utf8 sample.py` | Time offline decoding of the supplied file |
+
+## Optional speech
+
+Run the camera and speech commands in separate terminals. Wait quietly for the first second while the microphone measures room noise. After `ready`, say one phrase, then wait for the result. Ctrl+C stops listening. The voice detector cannot distinguish the user from other speakers.
+
+| Intent | Derja examples | French example |
+|---|---|---|
+| Select | اختار · كليك | clique |
+| Down | اهبط · انزل | descends |
+| Up | اطلع · اصعد | monte |
+| Back | ارجع | retour |
+| Pause | وقف · توقف | pause |
+| Resume | كمل · واصل | continue |
+
+The matcher accepts a complete normalized phrase from [WORDS](inputs.py). A valid transcript outside the vocabulary produces `reject`. There is no general dictation or automatic language switching in the command layer.
+
+### Tapra test
+
+We replaced Punica after its endpoint returned HTTP 502 during a sample test. [Tapra Scribe](https://www.tapra.tn/docs/models) supports mixed Derja, French and English. Start with Flash for speed. Compare the standard model on the same commands if accuracy is poor.
+
+1. Create a key in the [Tapra platform](https://platform.tapra.tn/) and check [metered pricing](https://www.tapra.tn/pricing).
+2. Run one command below. Enter the key at the hidden prompt or provide `TAPRA_API_KEY` through the process environment. Never commit credentials.
+3. Test the sample before opening the microphone. The API request format is covered by mocked tests. Live accuracy and latency still require a real account.
+
+~~~powershell
+.\run.cmd voice --tapra --sample          # Flash, first five seconds of sample.wav
+.\run.cmd voice --tapra scribe --sample   # Standard model, same clip
+.\run.cmd voice --tapra                   # Flash, live microphone
+.\run.cmd voice --tapra scribe            # Standard model, live microphone
+~~~
+
+**Privacy and cost.** Only explicit `--tapra` mode sends audio to an external service. Live mode submits each detected clip, including a brief lead-in and potentially bystanders, as a WAV file. Obtain permission first. Frames stay local. The adapters keep no new recordings, but transcripts appear on stderr. Closing the voice process stops future uploads. No automatic provider fallback occurs.
+
+The sample test has a 20-second read timeout. Live requests use three seconds and discard results more than 2.2 seconds after the last detected speech. Audio arriving during a request is dropped. A failed request ends the voice worker. Keep pause accessible without speech.
+
+## Architecture
+
+~~~mermaid
+flowchart TD
+    C[Webcam] --> H[MediaPipe nose position and jaw score]
+    C --> E[Alternative EyeTrax gaze estimation]
+    H --> P[Pointer filtering and target lock]
+    E --> P
+    M[Optional microphone] --> V[WebRTC voice activity and noise threshold]
+    V --> L[Local Vosk]
+    V --> T[Opt-in Tapra HTTPS]
+    L --> I[Exact phrase matching]
+    T --> I
+    P --> J[Timestamped JSON Lines]
+    I --> J
+    J -. integration boundary .-> K[Nadhra Core]
+    K --> W[Validated Windows actions]
+~~~
+
+Head and eye tracking are **alternative** camera modes. We chose head tracking for the demo because it was easier to aim in our laptop trials. Combining a noisy eye estimate with a reliable head position could worsen control.
+
+| Stage | Implementation and reasoning |
+|---|---|
+| Head and face | [head.py](head.py) uses MediaPipe landmarks and the jawOpen score. Mirrored nose displacement drives the pointer. A nonlinear gain improves reach, a dead zone limits jitter and smoothing reduces sudden jumps. |
+| Selection | A five-sample median stabilizes coordinates. The Hold state machine remembers the stable point at jaw onset, starts timing at 0.30, tolerates small dips and requires closure below 0.14 to rearm. Large movement or tracking loss cancels a pending hold. |
+| Gaze | [EyeTrax](https://github.com/ck-zhang/EyeTrax) fits a user-specific mapping from facial features to screen coordinates. Recalibrate after changing posture. Accuracy on small controls remains a limitation. |
+| Speech | [inputs.py](inputs.py) reads mono 16 kHz PCM in 30 ms blocks. Three active blocks trigger onset. About 390 ms of quiet ends a phrase. Utterances over four seconds reset. |
+| Recognition | [Vosk](https://github.com/alphacep/vosk-api) uses the [LinTO Tunisian model](https://huggingface.co/linagora/linto-asr-ar-tn-0.1) locally. [cloud.py](cloud.py) submits short clips to the [Tapra API](https://www.tapra.tn/docs). Both feed the same matcher. |
+
+**Design choices.** The sensor adapters translate different library outputs into one event contract. Separate producer processes let camera tracking continue while speech decoding waits. A state machine prevents repeated selections during one mouth opening. The core is the single intended owner of desktop actions, so each sensor can be tested independently.
+
+## Core integration
+
+Start `inputs.py head --mouth` or `inputs.py gaze` and optionally `inputs.py voice` in the same Windows session using the project interpreter. Read each stdout pipe continuously as JSON Lines. Inherit or drain stderr separately. Both camera modes use the historical event name `gaze`. All times are monotonic milliseconds on the same computer. Coordinates are pixels from the top left of one screen.
+
+~~~json
+{"v":1,"type":"gaze","t_ms":10002,"capture_ms":10000,"x":820,"y":450,"stable":true,"width":1920,"height":1080}
+{"v":1,"type":"gesture","t_ms":10355,"source":"head","gesture":"mouth_hold","intent":"select","x":820,"y":450,"capture_ms":10350}
+~~~
+
+- **Pointer and gesture.** Ignore missing, unstable or stale coordinates. Confirm at the locked gesture coordinates only once. Disable dwell when mouth confirmation is active.
+- **Voice.** On `speech_start`, remember the foreground window and latest stable target at or before `start_ms`. Pair an `intent` by that timestamp. Check freshness and window identity before acting. A spoken select refers to the original target.
+- **Recovery.** Cancel pending actions on `reject`, `reset`, tracking loss, process exit or expired data. The core should start paused, provide an independent stop and require deliberate resume after failure. Never wire mock events to live desktop actions.
+
+## Validation and next steps
+
+Run `.\.venv\Scripts\python.exe -m unittest -v` for gesture, pointer and mocked API tests. In one local CPU trial, Vosk decoded 15 seconds of published audio in 1.36 seconds excluding startup. Short commands were often misrecognized in our live tests. File throughput alone says little about interaction quality.
+
+Before the demo, try all nine targets three times. Count first-attempt hits, misses and accidental selections. Repeat each command five times and include unrelated conversation. Compare correct intents, rejects, wrong actions and the 95th percentile of `delay_ms` while the camera runs.
+
+The next milestone is a silent workflow in a real teaching application with selection, scrolling, pause and recovery. Then compare task completion, fatigue and assistance needed with the user's current method, with consent. The prototype has yet to establish independent usability for its intended users.

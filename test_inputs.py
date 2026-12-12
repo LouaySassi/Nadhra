@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 from inputs import match
 from head import Hold
-from cloud import fennec
+from cloud import tapra
 
 class Tests(unittest.TestCase):
     def test_reach(self):
@@ -15,7 +15,7 @@ class Tests(unittest.TestCase):
     @patch("cloud.requests.post")
     def test_sample_timeout(self,post):
         post.return_value.json.return_value = {"text":"ok"}
-        fennec(bytes(16000),"dummy",read_timeout=20)
+        tapra(bytes(16000),"dummy",read_timeout=20)
         self.assertEqual(post.call_args.kwargs["timeout"],(2,20))
     def test_hold(self):
         h = Hold()
@@ -46,12 +46,17 @@ class Tests(unittest.TestCase):
         post.return_value.status_code = 400
         post.return_value.json.return_value = {"error":{"message":"bad audio secret"}}
         with self.assertRaisesRegex(ValueError,"400.*bad audio") as exc:
-            fennec(bytes(16000),"secret")
+            tapra(bytes(16000),"secret")
         self.assertNotIn("secret",str(exc.exception))
 
     @patch("cloud.requests.post")
     def test_cloud(self, post):
         post.return_value.json.return_value = {"text":"إهبط."}
-        self.assertEqual(match(fennec(bytes(16000),"dummy")), "down")
+        self.assertEqual(match(tapra(bytes(16000),"dummy")), "down")
         self.assertEqual(post.call_args.kwargs["files"]["file"][1][:4],b"RIFF")
+        self.assertEqual(post.call_args.args[0], "https://api.tapra.tn/v1/audio/transcriptions")
+        self.assertEqual(post.call_args.kwargs["data"]["model"], "tapra-scribe-flash-v1")
+        self.assertEqual(post.call_args.kwargs["headers"]["Authorization"], "Bearer dummy")
+        tapra(bytes(16000),"dummy",tier="scribe")
+        self.assertEqual(post.call_args.kwargs["data"]["model"], "tapra-scribe-v1")
         self.assertIsNone(match("لا توقف"))

@@ -40,31 +40,32 @@ def speech_model():
     path = mdl.parent.parent if mdl.parent.name == "am" else mdl.parent
     return vosk.Model(str(path))
 
-def voice(device, online=False, sample=False):
-    from cloud import fennec
+def voice(device, tier=None, sample=False):
+    online = tier is not None
+    from cloud import tapra
     import numpy as np
     import requests
-    key = os.getenv("PUNICA_API_KEY")
+    key = os.getenv("TAPRA_API_KEY")
     if online and not key:
         if not sys.stdin.isatty():
-            raise SystemExit("Set PUNICA_API_KEY or run from a terminal")
+            raise SystemExit("Set TAPRA_API_KEY or run from a terminal")
         from getpass import getpass
-        key = getpass("Punica API key (hidden): ").strip()
+        key = getpass("Tapra API key (hidden): ").strip()
         if not key:
             raise SystemExit("Key required")
     if sample:
         import wave
         with wave.open(str(ROOT/"models/sample.wav")) as audio:
             pcm = audio.readframes(80000)
-        print("Sending 5 seconds of sample.wav to Punica (metered)",file=sys.stderr)
+        print("Sending 5 seconds of sample.wav to Tapra (metered)",file=sys.stderr)
         start = ms()
         try:
-            print(fennec(pcm,key,read_timeout=20), ms()-start, "ms", file=sys.stderr)
+            print(tapra(pcm,key,read_timeout=20,tier=tier), ms()-start, "ms", file=sys.stderr)
         except (requests.RequestException, KeyError, ValueError) as error:
             raise SystemExit(str(error))
         return
     if online:
-        print("Sending detected speech to Punica. Ctrl+C stops.", file=sys.stderr)
+        print("Sending detected speech to Tapra. Ctrl+C stops.", file=sys.stderr)
     import sounddevice as sd
     import webrtcvad
     from vosk import KaldiRecognizer
@@ -116,7 +117,7 @@ def voice(device, online=False, sample=False):
                 emit("reset", source="voice")
             elif now - last >= 390:
                 try:
-                    text = fennec(bytes(rec), key) if online else json.loads(rec.FinalResult())["text"]
+                    text = tapra(bytes(rec), key, tier=tier) if online else json.loads(rec.FinalResult())["text"]
                 except (requests.RequestException, KeyError, ValueError) as error:
                     print("Transcription failed:", error, file=sys.stderr)
                     emit("reset", source="voice")
@@ -227,15 +228,17 @@ def main():
     parser.add_argument("--preview",action="store_true")
     parser.add_argument("--mouth",action="store_true")
     parser.add_argument("--sensitivity",type=float,default=1.,help="Head reach multiplier (0.5 to 3, default 1)")
-    parser.add_argument("--fennec",action="store_true",help="Upload detected speech to Punica (metered)")
+    parser.add_argument("--tapra",nargs="?",const="flash",choices=["flash","scribe"],help="Upload detected speech to Tapra (metered)")
     parser.add_argument("--sample",action="store_true",help="Send 5 seconds of sample.wav instead of using microphone")
     args = parser.parse_args()
     if not .5 <= args.sensitivity <= 3:
         parser.error("--sensitivity must be between 0.5 and 3")
-    if args.sample and not (args.mode=="voice" and args.fennec):
-        parser.error("--sample requires voice --fennec")
+    if args.tapra and args.mode != "voice":
+        parser.error("--tapra requires voice mode")
+    if args.sample and not (args.mode=="voice" and args.tapra):
+        parser.error("--sample requires voice --tapra")
     if args.mode=="voice":
-        voice(args.device,args.fennec,args.sample)
+        voice(args.device,args.tapra,args.sample)
     elif args.mode in ("gaze","head"):
         gaze(args.device or 0,args.preview,args.mode=="head",args.mouth and args.mode=="head",args.sensitivity)
     elif args.mode=="devices":
