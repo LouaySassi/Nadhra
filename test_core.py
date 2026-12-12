@@ -10,7 +10,9 @@ from PIL import Image
 
 import agent
 import desktop
+import shortcuts
 from core import CONFIRM, Router
+from inputs import normalize
 
 class Desktop:
     def __init__(self):
@@ -30,6 +32,9 @@ class Desktop:
 
     def press(self, keys):
         self.did.append(keys)
+
+    def launch(self, target):
+        self.did.append(("launch", target))
 
 class RouterTests(unittest.TestCase):
     def setUp(self):
@@ -125,6 +130,21 @@ class RouterTests(unittest.TestCase):
         self.hold()
         self.assertEqual((self.tasks, self.router.mode, self.desktop.did), (["open my biology slides"], "auto", []))
 
+    def test_shortcut_opens_at_once(self):
+        self.say(text="open chrome")  # paused
+        self.say("resume")
+        self.say(text="open chrome", late=5000)
+        self.assertEqual(self.desktop.did, [])
+        self.say(text="Open my email.")
+        self.assertEqual((self.desktop.did, self.router.mode, self.tasks), ([("launch", "https://mail.google.com/")], "manual", []))
+        self.assertEqual(self.shown[-1], ("Opening Gmail", "done"))
+        self.say(text="open my biology slides")
+        self.say(text="open chrome")  # an answer other than yes cancels, it opens nothing
+        self.assertEqual((len(self.desktop.did), self.router.mode), (1, "manual"))
+        self.begin()
+        self.say(text="open chrome")
+        self.assertEqual((len(self.desktop.did), self.router.mode), (1, "auto"))
+
     def test_manual_is_off_while_the_agent_works(self):
         self.begin()
         self.hold()
@@ -159,12 +179,19 @@ class RouterTests(unittest.TestCase):
 class AgentTests(unittest.TestCase):
     """The real SDK loop against a scripted API and a recorded desktop."""
 
-    def go(self, *turns, ask=lambda question: True, stop=None, terminal=False):
-        self.requests, self.did, self.notes = [], [], []
+    def go(self, *turns, plan=(), finished=False, ask=lambda question: True, stop=None, terminal=False, launch=None):
+        """plan is what the first call, the one without the screen, opens, or an HTTP status."""
+        self.plans, self.requests, self.did, self.notes = [], [], [], []
         turns = iter(turns)
         def reply(request):
-            self.requests.append(json.loads(request.content))
-            turn = next(turns)
+            body = json.loads(request.content)
+            if "format" in body["output_config"]:
+                self.plans.append(body)
+                turn = plan if isinstance(plan, int) else (
+                    [dict(type="text", text=json.dumps(dict(open=plan, finished=finished, reply="Opened.")))], "end_turn")
+            else:
+                self.requests.append(body)
+                turn = next(turns)
             if isinstance(turn, int):
                 return httpx2.Response(turn, json={"type": "error", "error": {"type": "x", "message": "x"}})
             content, reason = turn if isinstance(turn, tuple) else (turn, "tool_use")
@@ -176,6 +203,7 @@ class AgentTests(unittest.TestCase):
         with patch.object(anthropic, "Anthropic", client), patch.multiple(
                 desktop, size=lambda: (2560, 1440), screenshot=lambda: Image.new("RGB", (2560, 1440)), move=record("move"),
                 click=record("click"), press=record("press"), type_text=record("type"), scroll=record("scroll"),
+                launch=launch or record("launch"),
                 terminal_focused=lambda: terminal):
             return agent.run("open my slides", stop or threading.Event(), ask, self.notes.append)
 
@@ -198,6 +226,34 @@ class AgentTests(unittest.TestCase):
         self.assertFalse(tools["computer_toolset_20260801"]["configs"]["hold_key"]["enabled"])
         image = self.results(1)[0]
         self.assertEqual((image["toolset_name"], image["content"][0]["type"]), ("computer", "image"))
+
+    def test_plan_finishes_without_the_screen(self):
+        url = "https://mail.google.com/mail/u/0/#search/bank"
+        self.assertEqual(self.go(plan=["Chrome", url], finished=True), (True, "Opened."))
+        self.assertEqual(self.did, [("launch", "chrome"), ("launch", url)])
+        self.assertEqual((len(self.plans), self.requests), (1, []))
+        self.assertNotIn("tools", self.plans[0])
+
+    def test_plan_hands_over_to_the_screen(self):
+        task = lambda: self.requests[0]["messages"][0]["content"]
+        self.assertEqual(self.go(self.END, plan=["Gmail"]), (True, "Slides are open."))
+        self.assertIn("Already opened for this request, and maybe still loading: Gmail", json.dumps(task()))
+        with patch("sys.stderr"):
+            for plan in ([], ["Gmail", "https://evil.example/"], 500, 429):  # one bad item drops the whole plan
+                self.assertEqual(self.go(self.END, plan=plan, finished=True), (True, "Slides are open."))
+                self.assertEqual((self.did, len(self.plans)), ([], 1))
+                self.assertNotIn("Already opened", json.dumps(task()))
+            def missing(target):
+                raise FileNotFoundError(target)
+            self.assertEqual(self.go(self.END, plan=["Word"], finished=True, launch=missing), (True, "Slides are open."))
+
+    def test_stop_ends_the_plan_before_the_next_item(self):
+        stop, did = threading.Event(), []
+        def launch(target):
+            did.append(target)
+            stop.set()
+        self.assertEqual(self.go(plan=["Word", "Excel"], finished=True, stop=stop, launch=launch), (False, "Stopped"))
+        self.assertEqual((did, self.requests), (["winword"], []))
 
     def test_enter_needs_approval(self):
         for call in (self.call("key", text="ctrl+Return"), self.call("type", text="hello\n")):
@@ -234,3 +290,25 @@ class KeyTests(unittest.TestCase):
         self.assertEqual(desktop.keys("alt+Left"), [0x12, 0x25])
         with self.assertRaises(ValueError):
             desktop.keys("ctrl+nonsense")
+
+class ShortcutTests(unittest.TestCase):
+    def test_find(self):
+        for text, name in (("افتح اليوتيوب", "YouTube"), ("حل الإيميل", "Gmail"), ("ouvre l'email", "Gmail"), ("ouvre mes fichiers", "Files"),
+                           ("Open Google Chrome.", "Chrome")):
+            self.assertEqual(shortcuts.find(text)[0], name, text)
+        for text in ("", "open", "youtube", "open the", "open youtube and play music", "close chrome", "email open"):
+            self.assertIsNone(shortcuts.find(text), text)
+
+    def test_names_can_be_matched(self):
+        names = [name for _, names in shortcuts.PLACES.values() for name in names]
+        self.assertEqual(len(names), len(set(names)))
+        for name in names:
+            self.assertEqual(name, normalize(name))
+            self.assertFalse(name.startswith("ال"), name)
+
+    def test_resolve(self):
+        self.assertEqual(shortcuts.resolve("Word"), "winword")
+        self.assertEqual(shortcuts.resolve('https://www.google.com/search?q=a "b"'), "https://www.google.com/search?q=a%20%22b%22")
+        for item in ("winword", "cmd", r"C:\Windows\notepad.exe", "http://www.google.com/", "file:///C:/", "https://google.com.evil.example/",
+                     "https://www.google.com@evil.example/", r"https://evil.example\@www.google.com/", "https://www.google.com:8443/", "javascript:1"):
+            self.assertIsNone(shortcuts.resolve(item), item)

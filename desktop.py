@@ -1,5 +1,6 @@
 """Windows mouse, keyboard and screen. The only file that acts on the desktop. Points are physical pixels."""
 import ctypes
+import os
 import time
 from contextlib import contextmanager
 from ctypes import wintypes
@@ -112,6 +113,10 @@ def drag(start, end):
 def scroll(direction, amount):
     across = direction in ("left", "right")
     mouse(0x1000 if across else 0x800, 120*amount*(1 if direction in ("up", "right") else -1))
+
+def launch(target):
+    """Start an application by name, or show an https address in the default browser."""
+    os.startfile(target)
 
 def foreground():
     return user32.GetForegroundWindow()

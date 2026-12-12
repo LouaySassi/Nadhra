@@ -60,13 +60,16 @@ To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd on
 | You do | Mode | What happens |
 |---|---|---|
 | Hold your mouth open, or say a command | Manual | One immediate action: click, Page Down, Page Up or back (Alt+Left) |
-| Say three or more other words | Autonomous | The dock reads the request back. Confirm with select or resume and Claude carries it out with computer use. Back, other speech or 15 seconds cancels |
+| Say "open", افتح, حل or "ouvre" and a name from [shortcuts.py](shortcuts.py) | Manual | That app or site opens at once, without Claude |
+| Say three or more other words | Autonomous | The dock reads the request back. Confirm with select or resume and Claude carries it out. Back, other speech or 15 seconds cancels |
 
 Core starts paused. **F8**, or a mouth hold at the top middle of the screen, resumes and pauses. So do the resume and pause commands. Pausing stops a running task before its next action. A lost sensor or a failed task also pauses. A mouth hold during speech is ignored, because speaking opens the mouth.
 
-**Autonomous mode** needs a Claude API sign-in: run `ant auth login` or set `ANTHROPIC_API_KEY`. Get the [ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart) with `go install` or a [Windows release](https://github.com/anthropics/anthropic-cli/releases). A sign-in made inside WSL is not visible to Nadhra. [agent.py](agent.py) uses Claude Opus 5.5, stops after 40 steps and is billed per use. If Claude declines a step, the request may be retried on another Claude model.
+**Autonomous mode** tries the quick way first. One Claude call gets only the words of the request and names what to open: an app from the table, or an address on one of its sites, such as a Gmail search. If that completes the request, the task ends there without a screenshot. Otherwise computer use continues from what was opened, so those tasks take one extra call. To add an app or site, add a line to `PLACES`. That also lets Claude open any page on that site.
 
-- **Privacy.** While a task runs, screenshots of the main screen go to Anthropic. Close anything private first. Manual control sends nothing.
+It needs a Claude API sign-in: run `ant auth login` or set `ANTHROPIC_API_KEY`. Get the [ant CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart) with `go install` or a [Windows release](https://github.com/anthropics/anthropic-cli/releases). A sign-in made inside WSL is not visible to Nadhra. [agent.py](agent.py) uses Claude Opus 5.5, stops after 40 steps and is billed per use. If Claude declines a step, the request may be retried on another Claude model.
+
+- **Privacy.** A confirmed request goes to Anthropic as text. If it needs the screen, screenshots of the main screen follow, so close anything private first. Manual control and shortcuts send nothing to Anthropic.
 - **Approvals.** Core asks before Enter or Delete and blocks typing into a terminal. For clicks that send, buy or delete, Claude is only *instructed* to ask. Anthropic recommends an isolated machine for computer use, and this one acts on yours, so watch it and keep F8 in reach.
 
 ## Optional speech
@@ -120,7 +123,10 @@ flowchart LR
         J --> B[Bind target and check focus]
         B --> P{Enabled and fresh?}
         P -->|Known command| W[Manual Windows action]
-        P -->|Confirmed request| A[Claude computer use]
+        P -->|Shortcut| O[Open app or site]
+        P -->|Confirmed request| L[Claude plan from text]
+        L -->|Names and addresses| O
+        L -->|Needs the screen| A[Claude computer use]
         P -->|No| X[Discard]
     end
 ```
@@ -227,8 +233,8 @@ flowchart TB
     end
     Voice -->|Opt-in audio over HTTPS| Tapra[Tapra API]
     Tapra -->|Transcript| Voice
-    Core -->|Confirmed request and screenshots| Claude[Claude API]
-    Claude -->|Next action| Core
+    Core -->|Confirmed request, then screenshots if needed| Claude[Claude API]
+    Claude -->|Plan or next action| Core
 ```
 
 ### Failure and recovery

@@ -10,8 +10,9 @@ from nadhra.adapters.transport.jsonl import JsonLines
 from nadhra.application.lifecycle import ms
 from nadhra.bootstrap import main
 from nadhra.config.settings import ROOT
+from nadhra.voice.normalization import normalize
 
-__all__ = ["ROOT", "JsonLines", "main", "ms", "speech_model"]
+__all__ = ["ROOT", "JsonLines", "main", "ms", "normalize", "speech_model"]
 
 if __name__ == "__main__":
     main()

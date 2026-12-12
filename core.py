@@ -1,7 +1,7 @@
 """Nadhra Core: routes input events to manual control or to the autonomous agent, and tells the dock what to show.
 
-Known commands and gestures run at once as manual control. A longer phrase is a task: it is read back,
-and only starts on the computer-use agent once confirmed. See "Core" in README.md for the rules.
+Known commands, gestures and shortcuts run at once as manual control. A longer phrase is a task: it is read back,
+and only starts on the agent once confirmed. See "Core" in README.md for the rules.
 """
 import contextlib
 import json
@@ -12,6 +12,7 @@ import threading
 from collections import deque
 from pathlib import Path
 
+import shortcuts
 from inputs import JsonLines, ms
 
 emit = JsonLines(sys.stdout, ms)
@@ -173,11 +174,15 @@ class Router:
     def on_reject(self, event):
         speech, self.speech = self.speech, None
         text = event.get("text", "").strip()
+        fresh = speech and self.clock() - event["end_ms"] <= LATE
         if self.asking:
             self.no()
         elif self.mode != "manual":
             self.rest()
-        elif speech and len(text.split()) >= TASK_WORDS and self.clock() - event["end_ms"] <= LATE:
+        elif fresh and (place := shortcuts.find(text)):
+            self.desktop.launch(place[1])
+            self.show(f"Opening {place[0]}", "done")
+        elif fresh and len(text.split()) >= TASK_WORDS:
             self.task, self.deadline = text, self.clock() + CONFIRM
             self.enter("confirm")
         else:
