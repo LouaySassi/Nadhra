@@ -35,6 +35,8 @@ class Router:
         self.task = self.step = ""
         self.deadline = 0
         self.mode = mode
+        self.interactive = False
+        self.mouth = True
         self.rest()
 
     # What the dock shows between events
@@ -121,13 +123,15 @@ class Router:
 
     def on_gesture(self, event):
         # Speaking opens the mouth, so a hold during speech is not a click.
-        if self.speech or self.clock() - event["capture_ms"] > FRESH or not self.targets:
+        if not self.mouth or self.speech or self.clock() - event["capture_ms"] > FRESH or not self.targets:
+            return
+        if self.clock() - self.targets[-1][0] > FRESH:
             return
         x, y = self.targets[-1][1:]  # the locked position, sent just before the gesture
         width, height = self.desktop.size()
         paused = self.mode == "paused"
         # The dock is the silent pause button. Paused, the cursor does not follow, so the area is larger.
-        if y < height*(.1 if paused else .045) and abs(x/width-.5) < (.17 if paused else .06):
+        if (paused or not self.interactive) and y < height*(.1 if paused else .045) and abs(x/width-.5) < (.17 if paused else .06):
             self.toggle()
         elif self.asking:
             self.yes()
@@ -148,6 +152,7 @@ class Router:
             self.speech = None
         else:
             self.targets.clear()
+            self.speech = None
         if self.asking:
             self.no()
         else:
@@ -174,7 +179,8 @@ class Router:
     def on_reject(self, event):
         speech, self.speech = self.speech, None
         text = event.get("text", "").strip()
-        fresh = speech and self.clock() - event["end_ms"] <= LATE
+        fresh = (speech and speech[0] == event["start_ms"] and self.clock() - event["end_ms"] <= LATE
+                 and speech[1] == self.desktop.foreground())
         if self.asking:
             self.no()
         elif self.mode != "manual":
@@ -226,6 +232,9 @@ class Dry:
         return lambda *args: None if name == "move" else print("Would", name, *args, file=sys.stderr)
 
 def main(args):
+    interactive = args[:1] == ["--bar"]
+    if interactive:
+        args = args[1:]
     events = queue.Queue()
     commands = [[]]
     for arg in args or ["voice"]:
@@ -243,7 +252,11 @@ def main(args):
             events.put(dict(type="agent", run=stop, text="Mock task", ok=True))
             return stop
         def work():
-            from agent import run
+            try:
+                from agent import run
+            except ImportError:
+                events.put(dict(type="agent", run=stop, text="Agent unavailable. Run setup.cmd", ok=False))
+                return
             def ask(text):
                 reply = queue.Queue()
                 events.put(dict(type="agent", run=stop, text=text, reply=reply))
@@ -274,6 +287,9 @@ def main(args):
                     mode="manual" if mock else "paused")
     if not mock:
         threading.Thread(target=stop_key, daemon=True).start()
+    if interactive:
+        from bar_session import supervise
+        return supervise(router, events, commands, emit)
     sensors = [subprocess.Popen([sys.executable, "-X", "utf8", "-u", str(ROOT/"inputs.py"), *command],
                                 stdout=subprocess.PIPE, encoding="utf8") for command in commands]
     for sensor in sensors:

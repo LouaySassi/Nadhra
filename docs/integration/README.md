@@ -20,6 +20,8 @@ flowchart TD
     R -->|Text and mood| N[Top dock: dock/]
 ```
 
+The normal WPF launch uses `core.py --bar`. The bar sends control lines over stdin and renders controls and dock events from stdout. The supervisor replaces stopped sensors, ignores old worker messages and sends speed and mouth settings to the head worker without restarting it. Explicit worker commands retain the original display-only dock.
+
 ## Who owns what
 
 | Part | Files | Job |
@@ -36,7 +38,7 @@ flowchart TD
 | Command | Use |
 |---|---|
 | `.\run.cmd` | Your combined demo. Shows candidates, controls nothing |
-| `.\dock.cmd` | The real thing: setup the first time, then Core with the saved `profile.json` |
+| `.\dock.cmd` | Interactive desktop bar. Starts head tracking and mouth clicks, voice off. Optional setup via onboarding |
 | `.\dock.cmd voice + head --mouth` | Core with chosen workers, joined by `+` |
 | `.\dock.cmd mock` | Simulated click, nothing reaches the desktop |
 
