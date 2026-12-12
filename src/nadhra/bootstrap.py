@@ -9,7 +9,7 @@ from .config.settings import ROOT, Settings, tapra_key
 from .interfaces.cli import parse
 
 
-def vision(settings, head, emit):
+def vision(settings, head, emit, session=None):
     from .adapters.camera.eyetrax import eye_frames
     from .adapters.camera.mediapipe_face import track
     from .adapters.camera.opencv_camera import get_screen_size
@@ -26,7 +26,19 @@ def vision(settings, head, emit):
         if head
         else eye_frames(device, ms, settings.saved)
     )
-    run(frames, gesture, get_screen_size(), head, settings.mouth and head, emit, preview)
+    if session:
+        frames = session.combine(frames, emit)
+        preview = session.with_status(preview)
+    run(
+        frames,
+        gesture,
+        get_screen_size(),
+        head,
+        settings.mouth and head,
+        emit,
+        preview,
+        blocked=lambda: bool(session and session.speaking),
+    )
 
 
 def voice(device, tier, sample, emit):
@@ -75,7 +87,12 @@ def voice(device, tier, sample, emit):
 
 
 def dispatch(args, emit):
-    if args.mode == "voice":
+    if args.mode == "demo":
+        from .application.session import Demo
+
+        with Demo(args.tapra) as session:
+            vision(Settings(args.device, args.sensitivity, True, True), True, emit, session)
+    elif args.mode == "voice":
         voice(args.device, args.tapra, args.sample, emit)
     elif args.mode in ("gaze", "head"):
         vision(

@@ -3,7 +3,12 @@ import argparse
 
 def parse():
     parser = argparse.ArgumentParser()
-    parser.add_argument("mode", choices=["voice", "head", "gaze", "check", "mock", "devices"])
+    parser.add_argument(
+        "mode",
+        nargs="?",
+        default="demo",
+        choices=["demo", "voice", "head", "gaze", "check", "mock", "devices"],
+    )
     parser.add_argument("--device", type=int)
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--mouth", action="store_true")
@@ -26,8 +31,8 @@ def parse():
     args = parser.parse_args()
     if not 0.5 <= args.sensitivity <= 3:
         parser.error("--sensitivity must be between 0.5 and 3")
-    if args.tapra and args.mode != "voice":
-        parser.error("--tapra requires voice mode")
+    if args.tapra and args.mode not in ("voice", "demo"):
+        parser.error("--tapra requires voice or demo mode")
     if args.sample and not (args.mode == "voice" and args.tapra):
         parser.error("--sample requires voice --tapra")
     return args

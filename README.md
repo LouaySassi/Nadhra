@@ -10,6 +10,12 @@ The project started with a university professor who operates his computer with h
 
 ## Run the demo
 
+Already installed? Run **`.\run.cmd`** in PowerShell from the repository root. This starts head pointing, mouth confirmation and local Vosk in one preview. Stay quiet until voice is ready, then try a command. Esc closes both workers. The status bar shows recognized candidates. No Windows actions are executed.
+
+For metered Tapra Flash, configure TAPRA_API_KEY in the environment or local .env first, then run `.\run.cmd --tapra`. The combined launcher never prompts for keys. Missing credentials or speech failure leave head control available. Use `.\run.cmd head --preview --mouth` to leave the microphone off.
+
+### First installation
+
 On Windows, install [Git](https://git-scm.com/downloads/win) and [uv](https://docs.astral.sh/uv/). Use one display, a front-facing camera and even lighting. In PowerShell run
 
 ```powershell
@@ -26,7 +32,7 @@ Setup needs internet. It creates a Python 3.12 environment, installs pinned depe
 3. With the pointer steady, open your mouth. The target locks before the jaw movement can shift it. Hold for 350 ms until the ring completes and SELECT appears.
 4. Close your mouth to rearm. Press Esc to exit. Restart to recenter.
 
-If corners feel too far away, run `.\run.cmd head --preview --mouth --sensitivity 1.3`. The default is 1.0 and the range is 0.5–3.0. Use `--device 1` for another camera. For noisy rooms or a lecture, leave voice off. When testing speech, omit `--mouth` to avoid treating speech as a click.
+If corners feel too far away, run `.\run.cmd head --preview --mouth --sensitivity 1.3`. The default is 1.0 and the range is 0.5–3.0. Use `--device 1` for another camera. For noisy rooms or a lecture, leave voice off. The combined demo suspends mouth selection during detected speech. Detection can lag or miss speech. When running independent workers, omit `--mouth` during speech tests.
 
 | Command | Purpose |
 |---|---|
@@ -74,7 +80,7 @@ It needs a Claude API sign-in: run `ant auth login` or set `ANTHROPIC_API_KEY`. 
 
 ## Optional speech
 
-Run the camera and speech commands in separate terminals. Wait quietly for the first second while the microphone measures room noise. After `ready`, say one phrase, then wait for the result. Ctrl+C stops listening. The voice detector cannot distinguish the user from other speakers.
+For isolated tests only, use the individual commands below in separate terminals. Close the combined demo first. Wait quietly for the first second while the microphone measures room noise. After `ready`, say one phrase, then wait for the result. Ctrl+C stops listening. The voice detector cannot distinguish the user from other speakers.
 
 | Intent | Derja examples | French example |
 |---|---|---|

@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 
 
-def show(w, h, x, y, stable, head, mouth, jaw, gesture, now, flash):
+def show(w, h, x, y, stable, head, mouth, jaw, gesture, now, flash, status=None):
     if not getattr(show, "opened", False):
         cv2.namedWindow("Nadhra", cv2.WINDOW_NORMAL)
         cv2.setWindowProperty("Nadhra", cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN)
@@ -23,8 +23,22 @@ def show(w, h, x, y, stable, head, mouth, jaw, gesture, now, flash):
             elif not gesture.armed and now >= flash:
                 label = f"Close mouth to reset | Jaw {jaw:.2f}"
         cv2.putText(img, label, (30, 55), cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 255, 255), 2)
+    if status:
+        cv2.putText(
+            img,
+            status,
+            (30, h - 32),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            min(0.75, w / 1450),
+            (150, 230, 215),
+            2,
+            cv2.LINE_AA,
+        )
     cv2.imshow("Nadhra", img)
-    return cv2.waitKey(1) & 255 in (27, 113)
+    return (
+        cv2.waitKey(1) & 255 in (27, 113)
+        or cv2.getWindowProperty("Nadhra", cv2.WND_PROP_VISIBLE) < 1
+    )
 
 
 def close():
