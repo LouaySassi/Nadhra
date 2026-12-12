@@ -11,9 +11,9 @@ flowchart TD
     R[Router: core.py] -->|Known command or mouth hold| D[Windows actions: desktop.py]
     R -->|Open plus a known name| S[Shortcuts: shortcuts.py]
     R -->|Three or more other words| Y[Read back and wait for a yes]
-    Y --> P[One Claude call from text: agent.py]
+    Y --> P[One Gemini call from text: agent.py]
     P -->|Allowed apps and sites| D
-    P -->|Needs the screen| L[Claude computer use loop: agent.py]
+    P -->|Needs the screen| L[Gemini computer use loop: agent.py]
     S --> D
     L -->|Click, type, scroll| D
     D -->|Screenshot| L
@@ -74,7 +74,8 @@ A new intent needs both sides: add it to `vocabulary.py`, then to `Router.act` i
 - `voice_pipeline.py` sends `text` with every `intent` and `reject`.
 - `head` and `gaze` keep their behavior. `gaze --saved` reuses the last calibration from `models/gaze.pkl`.
 - `opencv_camera.py` sets an OpenCV option that shortens a webcam start of over ten seconds to under one.
-- `inputs.py` also exports `normalize`, so shortcuts and commands compare text the same way.
+- `inputs.py` also exports `normalize`, so shortcuts and commands compare text the same way, and `read_key`.
+- `settings.py` reads any key from the environment or `.env` with `read_key(name)`. `tapra_key()` works as before.
 - Merging the combined demo conflicted in `bootstrap.py`. Both sides were kept: `--saved` and the demo session.
 
 ## Status
@@ -84,7 +85,7 @@ A new intent needs both sides: add it to `vocabulary.py`, then to `Router.act` i
 | Router, pause, confirmation, approvals | Built, automated tests pass |
 | Dock and setup | Built, scoring check passes |
 | Shortcuts | Built and tested with a simulated desktop. Real app launches not tried. Windows may open an app behind the current window |
-| One-call plan and screenshot loop | Built and tested against a simulated Claude. **Never run against the real API: we have no key yet** |
+| One-call plan and screenshot loop | Built for Gemini 4 Hydrogen and tested against a simulated Gemini. **Never run with a real key: we do not have one yet** |
 | Speed of requests | Not measured. `benchmarks/latency.py` is ready |
 | Full session with the professor | Not done |
 
@@ -92,13 +93,14 @@ A new intent needs both sides: add it to `vocabulary.py`, then to `Router.act` i
 
 1. **Longer requests.** `MAX_SPEECH_MS` resets speech after 4 seconds, and 390 ms of quiet ends a phrase. A spoken request with a short pause is cut or lost. Commands can keep the short limit.
 2. **Recognition of shortcut words.** The local Vosk vocabulary lacks جيميل, اكسل, clique and descends. It has ايميل, gmail, excel, كليك and اهبط. Please try the phrases in `shortcuts.py` with a real microphone.
-3. **Transcripts of full requests.** Vosk and Tapra should be compared on whole sentences, since Claude only gets this text.
+3. **Transcripts of full requests.** Vosk and Tapra should be compared on whole sentences, since Gemini only gets this text.
 
 ## Left for later
 
-- Get a Claude API key (`ANTHROPIC_API_KEY` or `ant auth login`). It is deliberately empty for now. Never commit it.
+- Get a free key from [Google AI Studio](https://aistudio.google.com/apikey) and put it in `.env` as `GEMINI_API_KEY`. Each of us uses our own. Never commit it.
 - Run `benchmarks/latency.py`, then compare with `--screen "task"`.
-- If the screenshot loop is still slow: send the first screenshot with the request, group actions, try low effort, then fast mode.
+- If the screenshot loop is still slow: try `thinking_level` low, then a shorter `SETTLE`, both in `agent.py`.
+- If the free limits are too low: Kimi K3.1 Pro on NVIDIA's free API is the backup. It has no built-in computer use, so it needs its own actions.
 - "Close" is not a shortcut, because one misheard word could close unsaved work.
 
 Check from the project root with `.\.venv\Scripts\python.exe -m unittest -v`, `.\dock.cmd --check` and `.\run.cmd mock`.

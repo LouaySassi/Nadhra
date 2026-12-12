@@ -32,7 +32,7 @@ def find(text):
         return next(((name, target) for name, (target, names) in PLACES.items() if said in names), None)
 
 def resolve(item):
-    """What to open for a name or an address that Claude wrote, or None if it is not in the table."""
+    """What to open for a name or an address that the model wrote, or None if it is not in the table."""
     if item in PLACES:
         return PLACES[item][0]
     url = quote(item, safe=":/?#[]@!$&'()*+,;=%")

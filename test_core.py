@@ -1,11 +1,13 @@
+import contextlib
+import io
 import json
+import os
 import queue
 import threading
 import unittest
 from unittest.mock import patch
 
-import anthropic
-import httpx2
+import requests
 from PIL import Image
 
 import agent
@@ -177,75 +179,107 @@ class RouterTests(unittest.TestCase):
             self.assertEqual((self.router.mode, self.desktop.did), ("auto", []))
 
 class AgentTests(unittest.TestCase):
-    """The real SDK loop against a scripted API and a recorded desktop."""
+    """The real agent and HTTP library against a scripted Gemini and a recorded desktop."""
 
-    def go(self, *turns, plan=(), finished=False, ask=lambda question: True, stop=None, terminal=False, launch=None):
+    def go(self, *turns, plan=(), finished=False, ask=lambda question: True, stop=None, terminal=False, launch=None, key="secret-key"):
         """plan is what the first call, the one without the screen, opens, or an HTTP status."""
-        self.plans, self.requests, self.did, self.notes = [], [], [], []
+        self.plans, self.requests, self.did, self.notes, self.log = [], [], [], [], io.StringIO()
         turns = iter(turns)
-        def reply(request):
-            body = json.loads(request.content)
-            if "format" in body["output_config"]:
+        def send(adapter, request, **options):
+            self.assertEqual((request.url, request.headers["x-goog-api-key"]), (agent.URL, key))
+            body = json.loads(request.body)
+            if "response_format" in body:
                 self.plans.append(body)
-                turn = plan if isinstance(plan, int) else (
-                    [dict(type="text", text=json.dumps(dict(open=plan, finished=finished, reply="Opened.")))], "end_turn")
+                turn = plan if isinstance(plan, int) else [self.text(json.dumps(dict(open=plan, finished=finished, reply="Opened.")))]
             else:
                 self.requests.append(body)
                 turn = next(turns)
-            if isinstance(turn, int):
-                return httpx2.Response(turn, json={"type": "error", "error": {"type": "x", "message": "x"}})
-            content, reason = turn if isinstance(turn, tuple) else (turn, "tool_use")
-            return httpx2.Response(200, json=dict(id="msg_1", type="message", role="assistant", model=agent.MODEL, content=content,
-                                                  stop_reason=reason, stop_sequence=None, usage=dict(input_tokens=1, output_tokens=1)))
-        real = anthropic.Anthropic
-        client = lambda **options: real(api_key="test", max_retries=0, http_client=httpx2.Client(transport=httpx2.MockTransport(reply)))
-        record = lambda name: lambda *args, **options: self.did.append((name, *args))
-        with patch.object(anthropic, "Anthropic", client), patch.multiple(
+            if isinstance(turn, Exception):
+                raise turn
+            status, answer = turn if isinstance(turn, tuple) else (turn, dict(error=dict(code="x", message="x"))) if isinstance(turn, int) else (
+                200, dict(id=f"turn_{len(self.requests)}", steps=turn,
+                          status="requires_action" if any(step["type"] == "function_call" for step in turn) else "completed"))
+            response = requests.Response()
+            response.status_code, response._content = status, json.dumps(answer).encode()
+            return response
+        record = lambda name: lambda *args: self.did.append((name, *args))
+        with patch.object(requests.adapters.HTTPAdapter, "send", send), patch.dict(os.environ, GEMINI_API_KEY=key), patch.multiple(
+                agent, SETTLE=0, RETRY=(0, 0)), patch.multiple(
                 desktop, size=lambda: (2560, 1440), screenshot=lambda: Image.new("RGB", (2560, 1440)), move=record("move"),
-                click=record("click"), press=record("press"), type_text=record("type"), scroll=record("scroll"),
-                launch=launch or record("launch"),
-                terminal_focused=lambda: terminal):
+                click=record("click"), press=record("press"), type_text=record("type"), scroll=record("scroll"), drag=record("drag"),
+                launch=launch or record("launch"), terminal_focused=lambda: terminal), contextlib.redirect_stderr(self.log):
             return agent.run("open my slides", stop or threading.Event(), ask, self.notes.append)
 
     @staticmethod
-    def call(name, **input):
-        return dict(type="tool_use", id="toolu_"+name, name=name, input=input, toolset_name="computer")
+    def call(name, **arguments):
+        return dict(type="function_call", id="call_"+name, name=name, arguments=arguments)
 
-    END = ([dict(type="text", text="Slides are open.")], "end_turn")
+    @staticmethod
+    def text(text):
+        return dict(type="model_output", content=[dict(type="text", text=text)])
 
-    def results(self, request):
-        return self.requests[request]["messages"][-1]["content"]
+    END = [dict(type="thought", signature="x"), dict(type="model_output", content=[dict(type="text", text="Slides are open.")])]
+    DONE = True, "Slides are open."
+
+    def results(self, request=1):
+        """What the agent told Gemini about each action."""
+        return [json.loads(result["result"][0]["text"]) for result in self.requests[request]["input"]]
 
     def test_run(self):
-        self.assertEqual(self.go([dict(type="text", text="Looking"), self.call("screenshot")],
-                                 [self.call("left_click", coordinate=[640, 360]), self.call("type", text="biology")], self.END),
-                         (True, "Slides are open."))
+        self.assertEqual(self.go([self.call("click", x=500, y=500, intent="Click the search box"), self.call("type", text="biology")], self.END),
+                         self.DONE)
         self.assertEqual(self.did, [("move", 1280, 720), ("click",), ("type", "biology")])
-        self.assertEqual(self.notes[0], "Looking")
-        tools = {tool.get("type", "custom"): tool for tool in self.requests[0]["tools"]}
-        self.assertFalse(tools["computer_toolset_20260801"]["configs"]["hold_key"]["enabled"])
-        image = self.results(1)[0]
-        self.assertEqual((image["toolset_name"], image["content"][0]["type"]), ("computer", "image"))
+        self.assertEqual(self.notes, ["Click the search box"])
+        first, second = self.requests
+        self.assertEqual([part["type"] for part in first["input"]], ["text", "image"])
+        self.assertNotIn("previous_interaction_id", first)
+        self.assertEqual(second["previous_interaction_id"], "turn_1")
+        self.assertEqual([(part["type"], part["call_id"], part["result"][1]["type"]) for part in second["input"]],
+                         [("function_result", "call_click", "image"), ("function_result", "call_type", "image")])
+        for name in ("system_instruction", "tools", "generation_config"):  # Gemini forgets these between turns
+            self.assertEqual(first[name], second[name])
+        computer = first["tools"][0]
+        self.assertEqual((computer["type"], computer["environment"], computer["enable_prompt_injection_detection"]),
+                         ("computer_use", "desktop", True))
+
+    def test_actions(self):
+        for call, expected in (
+                (self.call("right_click", x=0, y=0), [("move", 0, 0), ("click", "right")]),
+                (self.call("double_click", x=0, y=0), [("move", 0, 0), ("click", "left", 2)]),
+                (self.call("triple_click", x=0, y=0), [("move", 0, 0), ("click", "left", 3)]),
+                (self.call("move", x=250, y=500), [("move", 640, 720)]),
+                (self.call("drag_and_drop", start_x=0, start_y=0, end_x=500, end_y=500), [("drag", (0, 0), (1280, 720))]),
+                (self.call("scroll", x=0, y=0, direction="down"), [("move", 0, 0), ("scroll", "down", 3)]),
+                (self.call("scroll", x=0, y=0, direction="up", magnitude_in_pixels=20), [("move", 0, 0), ("scroll", "up", 1)]),
+                (self.call("press_key", key="PageDown"), [("press", "PageDown")]),
+                (self.call("hotkey", keys=["ctrl", "s"]), [("press", "ctrl+s")]),
+                (self.call("type", text="a"*30), [("type", "a"*20), ("type", "a"*10)]),
+                (self.call("type", text="hello", press_enter=True), [("type", "hello"), ("press", "enter")]),
+                (self.call("wait", seconds=0), []),
+                (self.call("take_screenshot"), [])):
+            with self.subTest(call["name"]):
+                self.assertEqual(self.go([call], self.END), self.DONE)
+                self.assertEqual((self.did, self.results()), (expected, [{}]))
 
     def test_plan_finishes_without_the_screen(self):
         url = "https://mail.google.com/mail/u/0/#search/bank"
         self.assertEqual(self.go(plan=["Chrome", url], finished=True), (True, "Opened."))
         self.assertEqual(self.did, [("launch", "chrome"), ("launch", url)])
         self.assertEqual((len(self.plans), self.requests), (1, []))
+        self.assertEqual((self.plans[0]["input"], self.plans[0]["store"]), ("open my slides", False))
         self.assertNotIn("tools", self.plans[0])
 
     def test_plan_hands_over_to_the_screen(self):
-        task = lambda: self.requests[0]["messages"][0]["content"]
-        self.assertEqual(self.go(self.END, plan=["Gmail"]), (True, "Slides are open."))
-        self.assertIn("Already opened for this request, and maybe still loading: Gmail", json.dumps(task()))
-        with patch("sys.stderr"):
-            for plan in ([], ["Gmail", "https://evil.example/"], 500, 429):  # one bad item drops the whole plan
-                self.assertEqual(self.go(self.END, plan=plan, finished=True), (True, "Slides are open."))
-                self.assertEqual((self.did, len(self.plans)), ([], 1))
-                self.assertNotIn("Already opened", json.dumps(task()))
-            def missing(target):
-                raise FileNotFoundError(target)
-            self.assertEqual(self.go(self.END, plan=["Word"], finished=True, launch=missing), (True, "Slides are open."))
+        task = lambda: self.requests[0]["input"][0]["text"]
+        self.assertEqual(self.go(self.END, plan=["Gmail"]), self.DONE)
+        self.assertIn("Already opened for this request, and maybe still loading: Gmail", task())
+        for plan in ([], ["Gmail", "https://evil.example/"], [1], None, 500, 429):  # one bad item drops the whole plan
+            with self.subTest(plan):
+                self.assertEqual(self.go(self.END, plan=plan, finished=True), self.DONE)
+                self.assertEqual((self.did, len(self.plans), task()), ([], 1, "open my slides"))
+        def missing(target):
+            raise FileNotFoundError(target)
+        self.assertEqual(self.go(self.END, plan=["Word"], finished=True, launch=missing), self.DONE)
 
     def test_stop_ends_the_plan_before_the_next_item(self):
         stop, did = threading.Event(), []
@@ -255,39 +289,87 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(self.go(plan=["Word", "Excel"], finished=True, stop=stop, launch=launch), (False, "Stopped"))
         self.assertEqual((did, self.requests), (["winword"], []))
 
-    def test_enter_needs_approval(self):
-        for call in (self.call("key", text="ctrl+Return"), self.call("type", text="hello\n")):
+    def test_enter_and_delete_need_approval(self):
+        for call in (self.call("hotkey", keys=["ctrl", "Return"]), self.call("press_key", key="Enter"), self.call("press_key", key="Delete"),
+                     self.call("type", text="hello\n"), self.call("type", text="hello\r"), self.call("type", text="hello", press_enter=True)):
+            with self.subTest(call["arguments"]):
+                asked = []
+                self.go([call], self.END, ask=lambda question: asked.append(question))
+                self.assertEqual((len(asked), self.did), (1, []))
+                self.assertTrue(self.requests[1]["input"][0]["is_error"])
+        self.go([self.call("press_key", key="Enter")], self.END)
+        self.assertEqual(self.did, [("press", "Enter")])
+
+    def test_a_refused_action_cancels_the_rest_of_the_turn(self):
+        self.go([self.call("press_key", key="Enter"), self.call("click", x=1, y=1)], self.END, ask=lambda question: False)
+        self.assertEqual((self.did, ["error" in result for result in self.results()]), ([], [True, True]))
+
+    def test_gemini_safety_decision(self):
+        def turn(decision):
+            return [self.call("press_key", key="Enter", safety_decision=dict(decision=decision, explanation="Sends the email"))]
+        asked = []
+        self.assertEqual(self.go(turn("require_confirmation"), self.END, ask=lambda question: asked.append(question) or True), self.DONE)
+        self.assertEqual((asked, self.did), (["Allow? Sends the email"], [("press", "Enter")]))  # one question, not two
+        self.assertEqual(self.results(), [dict(safety_acknowledgement=True)])
+        self.assertEqual(self.go(turn("require_confirmation"), ask=lambda question: False), (False, "Cancelled"))
+        self.assertEqual(self.did, [])
+        self.assertEqual(self.go(turn("blocked")), (False, "Gemini blocked this action"))
+        self.assertEqual(self.did, [])
+        self.assertEqual(self.go([self.call("click", x=1, y=1, safety_decision=dict(explanation="unreadable"))], self.END), self.DONE)
+        self.assertEqual(self.did, [])
+
+    def test_ask_user(self):
+        for answer, word in ((True, "yes"), (False, "no")):
             asked = []
-            self.go([call], self.END, ask=lambda question: asked.append(question))
-            self.assertEqual((len(asked), self.did), (1, []))
-            self.assertTrue(self.results(1)[0]["is_error"])
-        self.go([self.call("key", text="Return")], self.END)
-        self.assertEqual(self.did, [("press", "Return")])
+            self.go([self.call("ask_user", question="Send it?")], self.END, ask=lambda question: asked.append(question) or answer)
+            self.assertEqual((asked, self.results()), (["Send it?"], [dict(answer=word)]))
 
     def test_refuses(self):
-        self.go([self.call("type", text="dir")], self.END, terminal=True)
-        self.go([self.call("left_click", coordinate=[1280, 5])], self.END)
-        self.assertEqual(self.did, [])
+        for terminal, call in ((True, self.call("type", text="dir")), (True, self.call("press_key", key="a")), (False, self.call("click", x=1200, y=5)),
+                               (False, self.call("click", x=5)), (False, self.call("key_down", key="ctrl")), (False, self.call("press_key", key="nonsense"))):
+            with self.subTest(call["arguments"]):
+                self.assertEqual(self.go([call], self.END, terminal=terminal), self.DONE)
+                self.assertEqual(self.did, [])
+                self.assertIn("error", self.results()[0])
 
     def test_stop_ends_the_run_before_the_next_action(self):
         stop = threading.Event()
         def ask(question):
             stop.set()
             return True
-        turn = [self.call("key", text="Return"), self.call("left_click", coordinate=[1, 1])]
+        turn = [self.call("press_key", key="Enter"), self.call("click", x=1, y=1)]
         self.assertEqual(self.go(turn, self.END, ask=ask, stop=stop), (False, "Stopped"))
         self.assertEqual((self.did, len(self.requests)), ([], 1))
 
+    def test_waits_for_a_busy_gemini(self):
+        self.assertEqual(self.go(429, 503, self.END), self.DONE)
+        self.assertEqual(self.notes, ["Waiting for Gemini"]*2)
+        self.assertEqual(self.go(requests.ConnectionError("dropped"), self.END), self.DONE)
+        for turns, calls, line in (((429, 429, 429), 3, "Gemini limit reached"), ((requests.ConnectionError("off"),)*2, 2, "No connection to Gemini"),
+                                   (((429, dict(error=dict(code="quota_exceeded", message="x"))),), 1, "Gemini limit reached")):
+            self.assertEqual(self.go(*turns), (False, line))
+            self.assertEqual(len(self.requests), calls)
+
     def test_failures(self):
-        with patch("sys.stderr"):
-            self.assertEqual(self.go(401), (False, "Claude sign-in needed"))
-            self.assertEqual(self.go(500), (False, "Claude returned an error"))
-        self.assertEqual(self.go(([], "refusal")), (False, "Claude declined this task"))
+        self.assertEqual(self.go(key=""), (False, "Gemini key needed"))
+        self.assertEqual((self.plans, self.requests), ([], []))
+        invalid = 400, [dict(error=dict(code=400, message="API key not valid. Please pass a valid API key."))]  # the real answer to a wrong key
+        self.assertEqual(self.go(invalid), (False, "Check the Gemini key"))
+        self.assertEqual(self.go((403, dict(error=dict(message="Consumer api_key:secret-key is suspended")))), (False, "Check the Gemini key"))
+        self.assertIn("is suspended", self.log.getvalue())
+        self.assertNotIn("secret-key", self.log.getvalue())
+        self.assertEqual(self.go(400), (False, "Gemini returned an error"))
+        self.assertEqual(self.go((400, dict(error=dict(code="content_blocked", message="x")))), (False, "Gemini declined this task"))
+        unfinished = dict(id="x", status="incomplete", steps=[self.call("click", x=1, y=1)])
+        self.assertEqual((self.go((200, unfinished)), self.did), ((False, "The task did not finish"), []))
+        with patch.object(agent, "STEPS", 2):
+            self.assertEqual(self.go(*[[self.call("take_screenshot")]]*2), (False, "Stopped after 2 steps"))
 
 class KeyTests(unittest.TestCase):
     def test_keys(self):
         self.assertEqual(desktop.keys("ctrl+Page_Down"), [0x11, 0x22])
         self.assertEqual(desktop.keys("alt+Left"), [0x12, 0x25])
+        self.assertEqual(desktop.keys("Meta+ArrowDown"), [0x5B, 0x28])
         with self.assertRaises(ValueError):
             desktop.keys("ctrl+nonsense")
 
