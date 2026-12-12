@@ -1,0 +1,8 @@
+.venv/
+vendor/
+models/
+__pycache__/
+*.wav
+*.jsonl
+*.pkl
+.env
