@@ -21,7 +21,11 @@ def vision(settings, head, emit, session=None):
         from .interfaces import preview
     gesture = Hold()
     device = settings.device or 0
-    frames = track(device, ms, gesture, settings.sensitivity) if head else eye_frames(device, ms)
+    frames = (
+        track(device, ms, gesture, settings.sensitivity)
+        if head
+        else eye_frames(device, ms, settings.saved)
+    )
     if session:
         frames = session.combine(frames, emit)
         preview = session.with_status(preview)
@@ -92,7 +96,7 @@ def dispatch(args, emit):
         voice(args.device, args.tapra, args.sample, emit)
     elif args.mode in ("gaze", "head"):
         vision(
-            Settings(args.device, args.sensitivity, args.mouth, args.preview),
+            Settings(args.device, args.sensitivity, args.mouth, args.preview, args.saved),
             args.mode == "head",
             emit,
         )

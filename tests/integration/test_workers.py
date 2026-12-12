@@ -50,6 +50,17 @@ class Workers(unittest.TestCase):
             [c.args[0] for c in emit.call_args_list], ["ready", "speech_start", "reset"]
         )
 
+    def test_text(self):
+        mic = Mock(read_available=0)
+        mic.read.side_effect = [(b"x", False)] * 3 + [(b"", False)]
+        emit = Mock()
+        decoder = Mock(return_value=Mock(finish=lambda: "ouvre mon cours"))
+        clock = iter([30, 60, 90, 480, 500])
+        with self.assertRaises(StopIteration):
+            listen(mic, lambda m: (1, bool), Mock(), decoder, False, lambda: next(clock), emit)
+        self.assertEqual(emit.call_args.args[0], "reject")
+        self.assertEqual(emit.call_args.kwargs["text"], "ouvre mon cours")
+
     @patch("nadhra.bootstrap.tapra_key", return_value="fixture")
     @patch("nadhra.adapters.speech.tapra.tapra", return_value="pause")
     @patch("nadhra.adapters.speech.vosk.speech_model")

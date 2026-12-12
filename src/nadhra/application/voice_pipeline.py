@@ -55,6 +55,7 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
         emit(
             "intent" if intent else "reject",
             intent=intent,
+            text=text,
             start_ms=start,
             end_ms=last,
             delay_ms=delay,

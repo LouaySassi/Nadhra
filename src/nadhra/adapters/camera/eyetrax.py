@@ -11,13 +11,17 @@ def estimator():
     return GazeEstimator()
 
 
-def eye_frames(device, clock):
+def eye_frames(device, clock, saved=False):
     import numpy as np
     from eyetrax import run_9_point_calibration
     from eyetrax.utils.video import camera
 
     model = estimator()
-    run_9_point_calibration(model, camera_index=device)
+    if saved:
+        model.load_model(ROOT / "models/gaze.pkl")
+    else:
+        run_9_point_calibration(model, camera_index=device)
+        model.save_model(ROOT / "models/gaze.pkl")
     with camera(device) as cap:
         while True:
             ok, frame = cap.read()

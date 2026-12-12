@@ -6,7 +6,9 @@ __pycache__/
 *.jsonl
 *.pkl
 .env
-
+bin/
+obj/
+profile.json
 .env.*
 !.env.example
 .ruff_cache/

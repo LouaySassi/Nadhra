@@ -6,10 +6,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from nadhra.adapters.speech.vosk import speech_model
+from nadhra.adapters.transport.jsonl import JsonLines
+from nadhra.application.lifecycle import ms
 from nadhra.bootstrap import main
 from nadhra.config.settings import ROOT
+from nadhra.voice.normalization import normalize
 
-__all__ = ["ROOT", "main", "speech_model"]
+__all__ = ["ROOT", "JsonLines", "main", "ms", "normalize", "speech_model"]
 
 if __name__ == "__main__":
     main()

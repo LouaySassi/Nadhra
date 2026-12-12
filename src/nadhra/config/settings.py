@@ -11,6 +11,7 @@ class Settings:
     sensitivity: float = 1.0
     mouth: bool = False
     preview: bool = False
+    saved: bool = False
 
 
 def tapra_key(root=ROOT):
