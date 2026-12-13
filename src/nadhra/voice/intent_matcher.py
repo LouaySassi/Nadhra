@@ -12,6 +12,20 @@ PHRASES = {
     "down": ("scroll down", "page down", "descends un peu", "اهبط شوية", "اهبط اللوطة"),
     "select": ("click", "click here", "clique ici", "اعمل كليك"),
     "back": ("go back", "ارجع لتالي"),
+    "close": (
+        "close tab",
+        "close this tab",
+        "close the page",
+        "close this page",
+        "ferme onglet",
+        "ferme cet onglet",
+        "ferme la page",
+        "سكر تاب",
+        "سكر التاب هذي",
+        "سكر الصفحة هذي",
+        "سكرلي الصفحة",
+        "اغلق الصفحة",
+    ),
     "pause": ("pause tracking", "وقف التحكم"),
     "resume": ("resume", "resume tracking", "كمل التحكم"),
 }
@@ -26,7 +40,7 @@ NEGATIVE = re.compile(r"\b(?:do not|don['’]?t|not|never|no|ne|pas|لا|ما|م
 
 
 def command_text(text: str) -> str:
-    key = re.sub(r"[,،!?.:؟]+", " ", normalize(text))
+    key = re.sub(r"[,،!?.:؟]+", " ", normalize(text)).replace("’", "'")
     key = " ".join(key.split())
     key = re.sub("^" + POLITE + r"\s+", "", key)
     return re.sub(r"\s+" + POLITE + "$", "", key)

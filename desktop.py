@@ -93,7 +93,7 @@ def size():
 def move(x, y):
     user32.SetCursorPos(int(x), int(y))
 
-BUTTONS = {"left": (2, 4), "right": (8, 16)}
+BUTTONS = {"left": (2, 4), "right": (8, 16), "middle": (32, 64)}
 
 def click(button="left", times=1):
     down, up = BUTTONS[button]
@@ -119,13 +119,26 @@ def launch(target):
     """Start an application by name, or show an https address in the default browser."""
     os.startfile(target)
 
+def on_tab_strip(x, y):
+    """Is the point on the top edge of the active browser, where its tabs are? Explorer ignores middle clicks, so it does not count."""
+    if window_class() not in ("Chrome_WidgetWin_1", "MozillaWindowClass"):  # Chrome and Edge, Firefox
+        return False
+    window, box = foreground(), wintypes.RECT()
+    user32.GetWindowRect(wintypes.HWND(window), ctypes.byref(box))
+    # shortcut: a fixed 44 units, the usual height of a tab strip. Ask Windows for the element if a browser differs.
+    top = max(box.top, 0)  # a maximized window starts a few pixels above the screen
+    return box.left <= x < box.right and top <= y < top + 44*user32.GetDpiForWindow(wintypes.HWND(window))/96
+
 def foreground():
     return user32.GetForegroundWindow()
 
-def terminal_focused():
+def window_class():
     name = ctypes.create_unicode_buffer(64)
     user32.GetClassNameW(foreground(), name, 64)
-    return name.value in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS")
+    return name.value
+
+def terminal_focused():
+    return window_class() in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS")
 
 def screenshot():
     from PIL import ImageGrab

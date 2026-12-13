@@ -18,6 +18,12 @@ class FeedbackTests(unittest.TestCase):
             self.assertEqual(match(phrase), "down")
         self.assertEqual(match("اعمل كليك"), "select")
 
+    def test_close_tab(self):
+        for text in ("Close the tab.", "please close this tab", "ferme l’onglet", "سكر التاب", "سكر الصفحة"):
+            self.assertEqual(match(text), "close", text)
+        for text in ("close", "don't close the tab", "close the tab then click", "سكر"):
+            self.assertIsNone(match(text), text)
+
     def test_no_embedded_commands(self):
         for text in (
             "don't click",

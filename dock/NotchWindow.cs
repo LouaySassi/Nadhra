@@ -34,7 +34,7 @@ public sealed class NotchWindow : Window
         ShowInTaskbar = false; Topmost = true; ResizeMode = ResizeMode.NoResize; ShowActivated = false;
         Width = ActiveWidth + 80; Height = 46 + 56; Top = 0;
         Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - Width) / 2;
-        FontFamily = new FontFamily(new Uri("pack://application:,,,/Nadhra.Dock;component/"), "./Fonts/#Poppins, Segoe UI");
+        FontFamily = Program.Font;
         // On a Canvas so the outline never feeds back into the notch's size.
         var layers = new Canvas();
         foreach (var layer in new[] { _aura, _glow, _body, _rim }) layers.Children.Add(layer);

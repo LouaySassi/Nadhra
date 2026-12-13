@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -29,7 +30,7 @@ public sealed class OnboardingWindow : Window
         Title = "Nadhra setup";
         WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; WindowState = WindowState.Maximized; Topmost = true;
         Background = Solid(3, 3, 5); Cursor = Cursors.None;
-        FontFamily = new FontFamily(new Uri("pack://application:,,,/Nadhra.Dock;component/"), "./Fonts/#Poppins, Segoe UI");
+        FontFamily = Program.Font;
         _card = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 1100 };
         foreach (var line in new[] { _title, _body, _note }) _card.Children.Add(line);
         _canvas.Children.Add(_target); _canvas.Children.Add(_pointer);
@@ -39,6 +40,8 @@ public sealed class OnboardingWindow : Window
         Content = root;
         KeyDown += (_, e) => { if (e.Key == Key.Escape) Close(); };
         Closed += (_, _) => _closed.Cancel();
+        // On a PC with two graphics cards, hardware drawing left this full-screen window empty. The transparent windows are not affected.
+        SourceInitialized += (_, _) => ((HwndSource)PresentationSource.FromVisual(this)).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
     }
 
     /// <summary>Runs every test. Null when the user left or nothing worked well enough to start Nadhra.</summary>
@@ -167,7 +170,8 @@ public sealed class OnboardingWindow : Window
         {
             await Sensor.RunAsync("inputs.py", ["voice", .. args], line =>
             {
-                if (Parse(line) is not { } e) return;
+                // The sound level arrives all the time, so it must not count as speaking.
+                if (Parse(line) is not { } e || e.GetProperty("type").GetString() is "audio_level" or "mic_signal") return;
                 silence.Stop(); silence.Start();
                 test.Feed(e); Next();
             }, stop.Token);
@@ -201,9 +205,8 @@ public sealed class OnboardingWindow : Window
         Row(voice is { Passed: true, LongRequest: not null }, voice.LongRequest is { } request ? $"longer requests, heard “{request}”" : "longer requests, not understood");
         _note.Foreground = Brushes.White;
         _note.Text = !usable ? "Try again with even light on your face, a quieter room or a closer microphone."
-            : "Nadhra starts paused. To begin, "
-              + string.Join(", or ", new[] { pointer.Passed && !gaze ? "aim at the top middle of the screen and hold your mouth open" : null, voice.Passed ? "say كمل" : null, "press F8" }.OfType<string>())
-              + ".";
+            : pointer.Passed ? "The bar opens now and Nadhra is on. Its pause button, or F8, stops it at any time."
+            : "The bar opens now, paused. To begin, say كمل or press F8.";
         await Pause(20);
     }
 

@@ -40,7 +40,7 @@ The interactive bar also receives `heard` (transcript), `processing`, `audio_lev
 | Command | Use |
 |---|---|
 | `.\run.cmd` | Your combined demo. Shows candidates, controls nothing |
-| `.\dock.cmd` | Interactive desktop bar. Starts head tracking and mouth clicks, voice off. Optional setup via onboarding |
+| `.\dock.cmd` | Interactive desktop bar. Starts what passed in setup, voice included. Setup runs first until it has succeeded once |
 | `.\dock.cmd voice + head --mouth` | Core with chosen workers, joined by `+` |
 | `.\dock.cmd mock` | Simulated click, nothing reaches the desktop |
 
@@ -94,7 +94,7 @@ A new intent needs both sides: add it to `vocabulary.py`, then to `Router.act` i
 ## What would help most from the input side
 
 1. **Longer requests.** `MAX_SPEECH_MS` resets speech after 12 seconds, and 600 ms of quiet ends a phrase. A spoken request with a short pause is cut or lost. Commands can keep the short limit.
-2. **Recognition of shortcut words.** The local Vosk vocabulary lacks جيميل, اكسل, clique and descends. It has ايميل, gmail, excel, كليك and اهبط. Please try the phrases in `shortcuts.py` with a real microphone.
+2. **Recognition of shortcut words.** The local Vosk vocabulary lacks جيميل, اكسل, التاب, onglet, clique and descends. It has ايميل, gmail, excel, كليك and اهبط. Please try the phrases in `shortcuts.py` with a real microphone.
 3. **Transcripts of full requests.** Vosk and Tapra should be compared on whole sentences, since Gemini only gets this text.
 
 ## Left for later
@@ -103,7 +103,7 @@ A new intent needs both sides: add it to `vocabulary.py`, then to `Router.act` i
 - Run `benchmarks/latency.py`, then compare with `--screen "task"`.
 - If the screenshot loop is still slow: try `thinking_level` low, then a shorter `SETTLE`, both in `agent.py`.
 - If the free limits are too low: Kimi K3.1 Pro on NVIDIA's free API is the backup. It has no built-in computer use, so it needs its own actions.
-- "Close" is not a shortcut, because one misheard word could close unsaved work.
+- "Close" alone does nothing, because one misheard word could close unsaved work. "Close the tab" and its Derja and French forms send the `close` intent.
 
 Check from the project root with `.\.venv\Scripts\python.exe -m unittest -v`, `.\dock.cmd --check` and `.\run.cmd mock`.
 

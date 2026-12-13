@@ -29,8 +29,11 @@ class Desktop:
     def move(self, x, y):
         self.at = x, y
 
-    def click(self):
-        self.did.append(("click", *self.at))
+    def click(self, *button):
+        self.did.append(("click", *self.at, *button))
+
+    def on_tab_strip(self, x, y):
+        return y < 40
 
     def press(self, keys):
         self.did.append(keys)
@@ -87,6 +90,16 @@ class RouterTests(unittest.TestCase):
         self.say("pause", late=9000)
         self.say("down")
         self.assertEqual(len(self.desktop.did), 3)
+
+    def test_close_tab(self):
+        self.say("close")  # paused
+        self.say("resume")
+        self.say("close")  # no pointer: the active tab
+        self.look(500, 300)
+        self.say("close")  # pointing at the page: the active tab
+        self.look(500, 20)
+        self.say("close")  # pointing at a tab or its cross: that tab
+        self.assertEqual(self.desktop.did, ["ctrl+w", "ctrl+w", ("click", 500, 20, "middle")])
 
     def test_select_uses_the_target_from_speech_start(self):
         self.say("resume")
