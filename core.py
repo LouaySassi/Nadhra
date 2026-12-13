@@ -210,10 +210,14 @@ class Router:
             self.desktop.click()
             if self.interactive:
                 self.feedback("ripple", x=target[0], y=target[1])
+        elif intent == "close" and target and self.desktop.on_tab_strip(*target):
+            # A middle click closes the tab under the pointer, on its cross or not, and does nothing to a plain title bar.
+            self.desktop.move(*target)
+            self.desktop.click("middle")
         else:
             # Page keys also turn slides.
-            self.desktop.press({"down": "Page_Down", "up": "Page_Up", "back": "alt+Left"}[intent])
-        self.show({"up":"Page up", "down":"Page down", "select":"Clicked", "back":"Back"}[intent], "done")
+            self.desktop.press({"down": "Page_Down", "up": "Page_Up", "back": "alt+Left", "close": "ctrl+w"}[intent])
+        self.show({"up":"Page up", "down":"Page down", "select":"Clicked", "back":"Back", "close":"Close tab"}[intent], "done")
 
     # From the agent's thread, through the queue
     def on_agent(self, event):
