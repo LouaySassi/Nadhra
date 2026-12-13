@@ -18,7 +18,7 @@ def supervise(router, events, commands, emit):
     voice = "off"
     source = "head"
     speed = 1.0
-    tier = "local"
+    tier = "scribe"
     router.interactive = True
     router.feedback = emit
     holding = False
@@ -120,6 +120,8 @@ def supervise(router, events, commands, emit):
                     speed = float(args[args.index("--sensitivity") + 1])
                 start("camera", args)
             elif args[0] == "voice":
+                # Preserve explicit local workers and previously saved offline profiles.
+                tier = "local"
                 if "--tapra" in args:
                     tier = "scribe" if "scribe" in args else "flash"
                 start("voice", args)

@@ -42,6 +42,16 @@ class Workers(unittest.TestCase):
         self.assertFalse(events[-2]["stable"])
         self.assertEqual(events[-1]["type"], "reset")
 
+    def test_mouth_open_at_start_requires_close_before_click(self):
+        events = []
+        frames = (Frame(t * 40, (.5, .5), 0 if 16 <= t < 23 else .7) for t in range(40))
+        run(frames, Hold(), (1920, 1200), True, True,
+            lambda kind, **data: events.append((kind, data)))
+        clicks = [data["capture_ms"] for kind, data in events if kind == "gesture"]
+        self.assertEqual(clicks, [32 * 40])
+        rings = [data["capture_ms"] for kind, data in events if kind == "gaze" and data["hold"]]
+        self.assertEqual(rings[0], 23 * 40)
+
     def test_stale(self):
         mic = Mock(read_available=0)
         mic.read.side_effect = [(b"x", False)] * 3 + [(b"", False)]

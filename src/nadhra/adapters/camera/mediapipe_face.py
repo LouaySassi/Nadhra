@@ -54,11 +54,15 @@ def track(device, clock, gesture, sensitivity=lambda: 1.0, centering=lambda acti
                     centering(True)
                     settling = True
                 neutral.observe((nose.x, nose.y))
-                if neutral.origin is not None:
-                    pos = (0.5, 0.5)
-                yield Frame(now, pos)
-                continue
-            pos = move(pos, neutral.origin, (nose.x, nose.y), sensitivity())
+                if neutral.origin is None:
+                    yield Frame(now, None)
+                    continue
+                # The first centered frame must carry the actual jaw score.
+                # A synthetic zero would arm clicks on an already-open mouth.
+                pos = (0.5, 0.5)
+                settling = False
+            else:
+                pos = move(pos, neutral.origin, (nose.x, nose.y), sensitivity())
             jaw = next(
                 (c.score for c in result.face_blendshapes[0] if c.category_name == "jawOpen"), 0
             )

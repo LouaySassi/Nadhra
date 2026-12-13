@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nadhra • Hands-free demo</title>
+  <link rel="icon" href="../dock/Iris.ico">
+  <link rel="stylesheet" href="demo.css">
+  <script defer src="demo.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="../dock/Iris.ico" width="38" height="38" alt="">Nadhra <span>Live demo</span></div>
+    <button id="reset"><svg viewBox="0 0 24 24"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg>Reset</button>
+  </header>
+  <main>
+    <section id="click">
+      <div class="content">
+        <p class="step">01 &nbsp; / &nbsp; Head control</p>
+        <h1>Point and click</h1>
+        <p>Move your head to a target. Hold your mouth open to click.</p>
+        <div class="targets" role="group" aria-label="Click targets">
+          <button><span>1</span>Target 1</button>
+          <button><span>2</span>Target 2</button>
+          <button><span>3</span>Target 3</button>
+        </div>
+        <output id="result" aria-live="polite">0 of 3 targets selected</output>
+      </div>
+      <a href="#voice">Say <b lang="ar" dir="rtl">اهبط</b> to scroll down <svg viewBox="0 0 24 24"><path d="M12 3v18m-8-8 8 8 8-8"/></svg></a>
+    </section>
+    <section id="voice">
+      <div class="content">
+        <p class="step">02 &nbsp; / &nbsp; Voice control</p>
+        <h2>Try a complex task</h2>
+        <p>Ask Nadhra to find Carthage on Google Maps.</p>
+        <blockquote lang="ar" dir="rtl">نظرة، حلّ جوجل مابس ولوّج على قرطاج</blockquote>
+        <p class="hint">Check the request in the bar. Hold your mouth open to confirm.</p>
+      </div>
+      <a href="#click">Say <b lang="ar" dir="rtl">اطلع</b> to scroll up <svg viewBox="0 0 24 24"><path d="M12 21V3m-8 8 8-8 8 8"/></svg></a>
+    </section>
+  </main>
+</body>
+</html>

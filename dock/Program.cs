@@ -28,7 +28,12 @@ public static class Program
                 // The first launch on a PC sets up before the bar opens. Esc or a failed setup still leads to the bar.
                 if (args is ["onboarding", ..] || args.Length == 0 && SavedArgs() is null)
                 {
-                    var result = await new OnboardingWindow().RunAsync(args.Contains("gaze"), args.Skip(1).Where(arg => arg != "gaze").ToArray());
+                    var voiceArgs = args.Skip(1).Where(arg => arg != "gaze").ToArray();
+                    if (voiceArgs.Contains("--local"))
+                        voiceArgs = voiceArgs.Where(arg => arg != "--local").ToArray();
+                    else if (!voiceArgs.Contains("--tapra"))
+                        voiceArgs = [.. voiceArgs, "--tapra", "scribe"];
+                    var result = await new OnboardingWindow().RunAsync(args.Contains("gaze"), voiceArgs);
                     if (result is not null) File.WriteAllText(Profile, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
                     args = result is null ? [] : ["bar", .. result.Args];
                 }

@@ -18,7 +18,7 @@ def run(frames, gesture, size, head, mouth, emit: Publish, preview=None, blocked
                 x, y = gesture.anchor
                 stable = True
             progress = (
-                (now - gesture.start) / gesture.duration
+                max(0.01, (now - gesture.start) / gesture.duration)
                 if mouth and gesture.start is not None
                 else 0
             )

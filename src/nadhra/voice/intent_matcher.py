@@ -35,7 +35,9 @@ ALIASES = {
     for word in (*words, *PHRASES[intent])
 }
 POLITE = r"(?:please|s['’]il (?:te|vous) pla[iî]t|بالله|يعيشك)"
-WAKE = re.compile(r"^(?:nadhrah?|نظرة|نظره)(?:[\s,:،.!?؟-]+)(.+)$", re.IGNORECASE)
+# Normalize only the name so the agent receives the original task verbatim.
+WAKE = re.compile(r"^(?:(?:يا|ya)[\s,،]+)?([^\s,:،.!?؟؛…—–-]+)[\s,:،.!?؟؛…—–-]+(.+)$", re.I)
+WAKE_NAME = re.compile(r"ن[ظضذزد]ر(?:ة|ه|ا{1,2}|ى)|n[ae](?:dh?|th|z)a?ra{1,2}h?")
 NEGATIVE = re.compile(r"\b(?:do not|don['’]?t|not|never|no|ne|pas|لا|ما|موش|مش|بلاش|مات\w+ش)\b")
 
 
@@ -52,9 +54,9 @@ def match(text: str) -> Intent | None:
 
 def request(text: str) -> str | None:
     found = WAKE.fullmatch(text.strip())
-    if not found:
+    if not found or not WAKE_NAME.fullmatch(normalize(found[1])):
         return None
-    task = found[1].strip()
+    task = found[2].strip()
     if not task or NEGATIVE.search(normalize(task)) or len(task.split()) < 2:
         return None
     return task

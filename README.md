@@ -10,6 +10,8 @@ The project started with a university professor who operates his computer with h
 
 ## Desktop app
 
+For the demo, close any running instance and run `.\demo.cmd` from the project folder. It rebuilds the release app, skips setup and starts head tracking, mouth clicks and Tapra Scribe. Run `.\demo.cmd --no-build` to launch the same demo again. `.\demo.cmd --check` rebuilds and checks the app without starting sensors. Tapra needs internet access and a configured key and uses credits for detected speech.
+
 Double-click **Nadhra** in the project folder or run `.\dock.cmd`. On a new PC, setup runs first: it tests your pointer and your voice, then opens the bar with what passed turned on. After that the top bar opens over the desktop with live head tracking and mouth clicks enabled. Hold still facing the camera for the first 20 tracked frames. Use one display. The camera controls the real Windows cursor.
 
 - **F8** or **Pause** stops desktop actions while sensors remain active. Pause before using a physical mouse. Resume with F8, the Resume button, a voice resume command or two mouth holds at the top center within three seconds. Close your mouth between holds.
@@ -30,7 +32,7 @@ Try **please scroll down**, **اهبط شوية** or **ouvre Gmail**. Commands m
 
 **Close the tab**, **سكر الصفحة** or **ferme l'onglet** closes a tab. In Chrome, Edge and Firefox it closes the tab you point at, cross included. Anywhere else it presses Ctrl+W, which closes the open tab or document. The local Arabic model does not understand English or French, so use **سكر الصفحة** offline, or Tapra for the other two.
 
-For an agent task, say **Nadhra, open my biology slides** in one utterance. Hold your mouth open or say **select** to authorize, or use **back** to cancel. No dialog is required. The prefix is checked after transcription, so it does not prevent Tapra audio uploads.
+For an agent task, say **نظرة، حل اليوتيوب و لوّج على تونس** in one utterance. The app accepts transcriptions such as **نظرا**, **نظره**, **نضرا**, **Nadhra** and **Nadhraa** at the start, optionally preceded by **يا**. Hold your mouth open or say **اختار** to authorize, or say **ارجع** to cancel. The prefix is checked after transcription, so it does not prevent Tapra audio uploads.
 
 The microphone pipeline applies an 80 Hz high-pass filter and mild attenuation near the calibrated noise floor. For comparison, set `$env:NADHRA_AUDIO_FILTER='0'` in PowerShell before starting the dock. Set it back to `'1'` to restore filtering. Nearby voices can still trigger recognition.
 
@@ -85,7 +87,7 @@ Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and a f
 3. **Voice** asks for all six commands, up to three times each, then one longer request that is only transcribed. Twelve silent seconds skip a phrase and two in a row skip voice.
 4. **Result** turns on what passed and saves it in `profile.json`: 7 of 9 rings for the pointer. For voice, 5 of 6 commands including pause, with at most one mistaken for another.
 
-To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd onboarding --tapra`. The onboarding profile is saved. Every later launch then starts Tapra too, which sends speech online and uses credits. Run setup again without `--tapra` to go back to local voice.
+New desktop setups default to Tapra Scribe. Set `TAPRA_API_KEY` in `.env` first. Earlier saved voice profiles keep their provider. Run `.\dock.cmd onboarding --local` for offline setup or `.\dock.cmd onboarding --tapra flash` for Flash.
 
 **Routing.** [core.py](core.py) picks the mode for each event.
 

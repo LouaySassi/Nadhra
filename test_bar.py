@@ -9,6 +9,21 @@ from core import Router
 class BarTest(unittest.TestCase):
     @patch("bar_session.threading.Thread")
     @patch("bar_session.subprocess.Popen")
+    def test_scribe_default_and_local_override(self, spawn, thread):
+        for commands, expected in [
+            (["voice"], ["voice", "--tapra", "scribe"]),
+            (["local", "voice"], ["voice"]),
+        ]:
+            events, emit = queue.Queue(), Mock()
+            for command in [*commands, "quit"]:
+                events.put({"control": command})
+            supervise(Router(Mock(), Mock(), Mock()), events, [["head"]], emit)
+            self.assertEqual(emit.call_args_list[0].kwargs["tier"], "scribe")
+            args = spawn.call_args.args[0]
+            self.assertEqual(args[args.index("voice"):], expected)
+
+    @patch("bar_session.threading.Thread")
+    @patch("bar_session.subprocess.Popen")
     def test_feedback(self, spawn, thread):
         from inputs import ms
 

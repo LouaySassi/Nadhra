@@ -36,6 +36,17 @@ class FeedbackTests(unittest.TestCase):
             self.assertIsNone(match(text))
             self.assertIsNone(request(text))
 
+    def test_wake_spellings(self):
+        task = "حل YouTube و لوّج على تونس"
+        for name in ("نظرة", "نظرا", "نظره", "نَظْرَة", "نظراا", "نضرة", "نضرا",
+                     "نذرا", "نزرة", "ندرا", "يا نظرا", "Nadhraa", "Nadra", "Nazra",
+                     "Nadhrah", "Nadhara", "Nathra", "Ya NADHRA"):
+            with self.subTest(name=name):
+                self.assertEqual(request(name + "، " + task), task)
+        for phrase in ("نظرا", "نظرا حل", "نظرات حل يوتيوب", "قال نظرا حل يوتيوب",
+                       "نظرا لا تفتح يوتيوب", "Nadhraa don't open Chrome", "Nadhraopen my slides"):
+            self.assertIsNone(request(phrase))
+
     def test_task(self):
         text = "حل Gmail و لوج على le cours"
         self.assertEqual(request("نظرة، " + text), text)

@@ -159,7 +159,8 @@ public sealed class OnboardingWindow : Window
     private async Task<VoiceTest> VoiceAsync(string[] args)
     {
         var test = new VoiceTest();
-        Say(2, "Now your voice", "Say each phrase once when it appears, in Derja or in French. Stay silent to skip voice.");
+        Say(2, "Now your voice", "Say each phrase once in Derja or French. Stay silent to skip voice.");
+        _note.Text = args.Contains("--tapra") ? "Tapra sends detected speech online and uses credits." : "Speech stays on this PC.";
         await Pause(6);
         Say(2, "Quiet, please", "Measuring the noise in the room…");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(_closed.Token);

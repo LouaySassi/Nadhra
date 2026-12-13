@@ -1,0 +1,47 @@
+@font-face{font-family:GoogleSans;src:url("../dock/Fonts/GoogleSansFlex-Regular.ttf")}
+@font-face{font-family:GoogleSans;src:url("../dock/Fonts/GoogleSansFlex-Bold.ttf");font-weight:700}
+:root{
+  --mint:#78ebce; --soft:#b6c8d8;
+  font-family:GoogleSans,"Segoe UI",sans-serif;
+  color:#f6fafc; background:#0b111c; color-scheme:dark;
+  scroll-snap-type:y mandatory; scroll-behavior:smooth;
+}
+*{box-sizing:border-box}
+body,h1,h2,p,blockquote{margin:0}
+body{background:radial-gradient(ellipse at 50% 50%,#132838,transparent 72%) fixed}
+header,.brand,button,a{display:flex;align-items:center;justify-content:center;gap:.55em}
+header{position:fixed;inset:0 5% auto;height:clamp(78px,12svh,116px);justify-content:space-between;z-index:1}
+.brand{font-size:clamp(20px,2vw,32px);font-weight:700;letter-spacing:-.03em}
+.brand span{border-left:1px solid #485565;padding-left:1em;font-size:.68em;font-weight:400;color:var(--soft);letter-spacing:0}
+button,a{font:inherit;color:inherit;cursor:pointer;text-decoration:none}
+button{border:1px solid #3a4b60;background:#182435}
+svg{width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#reset{border-radius:40px;padding:.7em 1.25em;font-size:clamp(16px,1.4vw,24px)}
+section{scroll-snap-align:start;min-height:100svh;display:grid;place-items:center;text-align:center;padding:clamp(82px,14svh,180px) 5vw 13svh;position:relative}
+.content{width:min(100%,1080px)}
+.step{font-weight:bold;font-size:clamp(14px,1.25vw,22px);text-transform:uppercase;letter-spacing:.14em;color:var(--mint)}
+h1,h2{font-size:clamp(42px,min(6vw,10svh),106px);line-height:1.04;letter-spacing:-.045em;margin:.22em 0}
+p,output,a{font-size:clamp(18px,min(2vw,3.3svh),34px);color:var(--soft);line-height:1.35}
+.targets{display:flex;gap:clamp(12px,2vw,36px);margin:5svh auto 3svh;width:min(78vw,100%)}
+.targets button{
+  flex:1;flex-direction:column;min-height:clamp(142px,26svh,320px);
+  border-radius:clamp(18px,2vw,32px);font-size:clamp(19px,1.8vw,32px);font-weight:700;
+  transition:background .16s,box-shadow .16s;
+}
+.targets span{display:grid;place-items:center;border-radius:50%;background:#293c50;color:var(--mint);width:1.95em;height:1.95em;font-size:1.55em}
+button:hover,button:focus-visible{border-color:var(--mint);box-shadow:0 0 0 5px #78ebce33;background:#20384a}
+.targets .done{background:var(--mint);color:#082f2b;border-color:transparent}
+.done span{background:#0d3935;color:var(--mint)}
+output,.hint,a{font-size:clamp(17px,1.6vw,26px)}
+output.active,a:hover,a b,a svg{color:var(--mint)}
+a{position:absolute;bottom:2.2svh;padding:.65em 1em;border-radius:1em}
+a b{font-size:1.35em}
+blockquote{color:var(--mint);font-family:"Segoe UI",Arial,sans-serif;font-size:clamp(32px,min(4.5vw,7.8svh),80px);font-weight:700;line-height:1.55;margin:6svh auto}
+@media(max-width:940px){.brand span{display:none}.targets{width:100%}}
+@media(max-width:740px){
+ header{height:60px;background:#0b111c;inset:0;padding:0 4vw}
+ .brand img{width:30px;height:30px}
+ .targets button{min-height:125px;font-size:16px}
+ .targets{gap:9px}
+}
+@media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*{transition:none!important}}

@@ -48,6 +48,25 @@ class Tests(unittest.TestCase):
         h.update(600, 0.1, True, (72, 20))
         self.assertIsNone(h.anchor)
 
+    def test_jaw_tilt_keeps_pre_open_target_through_brief_instability(self):
+        h = Hold()
+        h.update(0, .05, True, (960, 600))
+        h.update(33, .17, False, (965, 685))
+        h.update(66, .35, False, (968, 733))
+        self.assertEqual(h.start, 66)
+        self.assertFalse(h.update(395, .50, True, (970, 770)))
+        self.assertTrue(h.update(430, .50, True, (970, 770)))
+        self.assertEqual(h.anchor, (960, 600))
+        self.assertFalse(h.update(810, .50, True, (970, 770)))
+
+    def test_old_target_and_large_tilt_cannot_click(self):
+        for delay, shift in [(200, 15), (33, 250)]:
+            h = Hold()
+            h.update(0, .05, True, (960, 600))
+            h.update(delay, .40, False, (960, 600 + shift))
+            self.assertFalse(h.update(delay + 400, .50, True, (960, 600 + shift)))
+            self.assertIsNone(h.anchor)
+
     @patch("nadhra.adapters.speech.tapra.requests.post")
     def test_error(self, post):
         post.return_value.ok = False

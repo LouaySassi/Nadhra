@@ -25,7 +25,7 @@ public partial class Bar : Window
     private bool closing;
     private bool faceWarning;
     private DateTime errorUntil;
-    private string mode="starting", camera="off", voice="off", tier="local", source="head";
+    private string mode="starting", camera="off", voice="off", tier="scribe", source="head";
     private bool mouth;
     private double speed=1;
     private DockState? notice;
