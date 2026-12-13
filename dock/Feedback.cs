@@ -123,6 +123,8 @@ internal sealed class SpeechCue : PassiveWindow
     private readonly DispatcherTimer expiry=new();
     private readonly double[] history=new double[25];
     private readonly DropShadowEffect glow=new(){ShadowDepth=0,BlurRadius=16};
+    private string previous="";
+    private long previousUntil;
     public bool Listening { get; private set; }
 
     public SpeechCue()
@@ -172,6 +174,14 @@ internal sealed class SpeechCue : PassiveWindow
         glow.Opacity=.27;
         icon.Data=style switch{"error" or "warn"=>Icons.Alert,"done"=>Icons.Done,"agent"=>Icons.Agent,"process"=>Icons.Busy,_=>Icons.Voice};
         result.Text=action;
+        // A second speech burst must not immediately erase the last result.
+        if(style is "listen" or "process"){
+            if(Environment.TickCount64<previousUntil)transcript="Last · "+previous;
+        }else if(style is "done" or "error" or "warn"){
+            previous=transcript.Length==0?action:$"{action}  ·  {transcript}";
+            previousUntil=Environment.TickCount64+7000;
+        }
+        heard.FontSize=style is "listen" or "process"?15:21;
         heard.Text=transcript;
         heard.FlowDirection=transcript.Any(c=>c>='\u0600' && c<='\u06ff')?FlowDirection.RightToLeft:FlowDirection.LeftToRight;
         heard.Visibility=transcript.Length==0?Visibility.Collapsed:Visibility.Visible;
@@ -194,7 +204,7 @@ internal sealed class SpeechCue : PassiveWindow
                 AutoReverse=true,RepeatBehavior=RepeatBehavior.Forever});
         }
         if(!Listening && !busy){
-            expiry.Interval=TimeSpan.FromSeconds(error?7:5);
+            expiry.Interval=TimeSpan.FromSeconds(7);
             expiry.Start();
         }
     }

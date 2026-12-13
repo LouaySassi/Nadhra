@@ -13,8 +13,10 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
     emit("ready", source="voice", noise_rms=floor)
     rec = None
     segment = Segment()
-    meter_at = 0
+    meter_at = idle_meter_at = 0
     discard_until = 0
+    zero_blocks = 0
+    silent = False
     while True:
         data, lost = mic.read(480)
         now = ms()
@@ -24,7 +26,19 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
             drain(mic)
             emit("reset", source="voice", reason="Audio interrupted")
             continue
-        block, active, level = detect(bytes(data))
+        # Muted Windows devices sometimes dither around zero by one PCM step.
+        # Check the raw peak before filtering so ordinary quiet speech still counts.
+        raw = bytes(data)
+        samples = memoryview(raw).cast("h") if len(raw) == 960 else None
+        flat = samples is not None and max(samples) <= 2 and min(samples) >= -2
+        zero_blocks = zero_blocks + 1 if flat else 0
+        if not silent and zero_blocks >= 50:  # 50 × 30 ms
+            silent = True
+            emit("mic_signal", available=False)
+        elif silent and not zero_blocks:
+            silent = False
+            emit("mic_signal", available=True)
+        block, active, level = detect(raw)
         if discard_until:
             if active:
                 discard_until = now + SILENCE_MS
@@ -34,6 +48,10 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
         if rec is None:
             block = segment.begin(block, active, now)
             if block is None:
+                # The bar can show input even when VAD hasn't opened a command.
+                if now >= idle_meter_at:
+                    emit("audio_level", level=level)
+                    idle_meter_at = now + 120
                 continue
             start = segment.start
             emit("speech_start", start_ms=start)
@@ -61,7 +79,7 @@ def listen(mic, calibrate, drain, factory: Callable[[], Decoder], online, ms, em
         delay = ms() - last
         if delay > MAX_DELAY_MS:
             print("Late transcript discarded", file=sys.stderr)
-            emit("reset", source="voice", reason="Recognition too slow")
+            emit("reset", source="voice", reason="Recognition too slow", text=text)
             continue
         intent = match(text)
         print(repr(text), file=sys.stderr)

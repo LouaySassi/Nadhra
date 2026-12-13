@@ -170,7 +170,8 @@ public sealed class OnboardingWindow : Window
         {
             await Sensor.RunAsync("inputs.py", ["voice", .. args], line =>
             {
-                if (Parse(line) is not { } e) return;
+                // The sound level arrives all the time, so it must not count as speaking.
+                if (Parse(line) is not { } e || e.GetProperty("type").GetString() is "audio_level" or "mic_signal") return;
                 silence.Stop(); silence.Start();
                 test.Feed(e); Next();
             }, stop.Token);

@@ -59,8 +59,68 @@ class Workers(unittest.TestCase):
             )
         self.assertEqual(
             [c.args[0] for c in emit.call_args_list],
-            ["ready", "speech_start", "audio_level", "audio_level", "processing", "reset"],
+            ["ready", "audio_level", "speech_start", "audio_level", "audio_level", "processing", "reset"],
         )
+
+    def test_muted_input_warns_once_and_recovers_without_restarting(self):
+        mic = Mock(read_available=0)
+        quiet = b"\x01\x00\xff\xff" * 240
+        sound = b"\x10" + bytes(959)
+        mic.read.side_effect = [(quiet, False)] * 55 + [(sound, False)] * 4
+        emit, factory = Mock(), Mock()
+        clock = iter(range(0, 2000, 30))
+        with self.assertRaises(StopIteration):
+            listen(mic, lambda m: (0, lambda b: (b, False, 0)), Mock(), factory,
+                   True, lambda: next(clock), emit)
+        signals = [c.kwargs["available"] for c in emit.call_args_list if c.args[0]=="mic_signal"]
+        self.assertEqual(signals, [False, True])
+        factory.assert_not_called()
+
+    @patch("nadhra.adapters.speech.tapra.requests.post")
+    @patch("nadhra.adapters.audio.webrtc_vad.webrtcvad.Vad")
+    def test_flash_finishes_over_quieter_background_speech(self, vad, post):
+        import numpy as np
+        from core import Router
+        from nadhra.adapters.audio.webrtc_vad import calibrate
+        from nadhra.adapters.speech.tapra import Hosted
+
+        # VAD keeps hearing another speaker after the user stops.
+        vad.return_value.is_speech.return_value = True
+        post.return_value.json.return_value = {"text": "اهبط"}
+        tone = np.sin(2 * np.pi * 440 * np.arange(480) / 16000)
+        def frame(amplitude):
+            return ((amplitude * tone).astype(np.int16).tobytes(), False)
+
+        mic = Mock(read_available=0)
+        mic.read.side_effect = [frame(0)] * 34 + [frame(4000)] * 24 + [frame(200)] * 30
+        clock = iter(range(0, 3000, 30))
+        now = lambda: next(clock)
+        desktop = Mock()
+        router = Router(desktop, Mock(), Mock(), now, "manual")
+        events = []
+        def emit(kind, **data):
+            if kind != "audio_level":
+                events.append(kind)
+            router.handle(dict(type=kind, **data))
+
+        with self.assertRaises(StopIteration):
+            listen(mic, calibrate, Mock(), lambda: Hosted("fixture", "flash"), True, now, emit)
+        self.assertEqual(events, ["ready", "speech_start", "processing", "intent"])
+        post.assert_called_once()
+        self.assertEqual(post.call_args.kwargs["data"]["model"], "tapra-scribe-flash-v1")
+        desktop.press.assert_called_once_with("Page_Down")
+
+    def test_idle_meter_does_not_send_audio(self):
+        mic = Mock(read_available=0)
+        mic.read.side_effect = [(b"x", False)] * 4
+        emit, factory = Mock(), Mock()
+        clock = iter([0, 30, 60, 120])
+        with self.assertRaises(StopIteration):
+            listen(mic, lambda m: (1, lambda b: (b, False, .35)), Mock(), factory,
+                   True, lambda: next(clock), emit)
+        factory.assert_not_called()
+        self.assertEqual([c.args[0] for c in emit.call_args_list], ["ready", "audio_level", "audio_level"])
+        emit.assert_called_with("audio_level", level=.35)
 
     def test_text(self):
         mic = Mock(read_available=0)

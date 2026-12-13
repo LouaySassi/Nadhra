@@ -70,7 +70,14 @@
      </StackPanel>
      <Button x:Name="Camera" Style="{StaticResource icon}" Click="Command" Tag="camera" Content="{x:Static local:Icons.Head}" ToolTip="Start or release the webcam" AutomationProperties.Name="Head"/>
      <Button x:Name="Mouth" Style="{StaticResource icon}" Click="Command" Tag="mouth" Content="{x:Static local:Icons.Click}" ToolTip="Hold your mouth open to click" AutomationProperties.Name="Click"/>
-     <Button x:Name="Voice" Style="{StaticResource icon}" Click="Command" Tag="voice" Content="{x:Static local:Icons.Voice}" ToolTip="Start or release the microphone" AutomationProperties.Name="Voice"/>
+     <Grid>
+      <Button x:Name="Voice" Style="{StaticResource icon}" Click="Command" Tag="voice" Content="{x:Static local:Icons.Voice}" ToolTip="Start or release the microphone" AutomationProperties.Name="Voice"/>
+      <Border x:Name="MicTrack" Width="16" Height="3" Margin="0,0,0,3" VerticalAlignment="Bottom" CornerRadius="1.5" Background="#416D69" Visibility="Hidden" IsHitTestVisible="False">
+       <Border x:Name="MicLevel" CornerRadius="1.5" Background="#85F6D6" RenderTransformOrigin="0,0.5">
+        <Border.RenderTransform><ScaleTransform x:Name="MicScale" ScaleX="0"/></Border.RenderTransform>
+       </Border>
+      </Border>
+     </Grid>
      <Button x:Name="Pause" Style="{StaticResource icon}" Click="Command" Tag="pause" Width="52" Margin="8,0" ToolTip="Pause or resume desktop actions (F8)"/>
      <Button Style="{StaticResource icon}" Click="Settings" Background="Transparent" Foreground="#C0C9D9" Content="{x:Static local:Icons.Settings}" ToolTip="Pointer speed and speech service" AutomationProperties.Name="Settings"/>
      <Button Style="{StaticResource icon}" Click="Exit" Background="Transparent" Foreground="#C0C9D9" Content="{x:Static local:Icons.Close}" ToolTip="Quit Nadhra" AutomationProperties.Name="Quit"/>
@@ -80,6 +87,7 @@
      <Grid Margin="0,9,0,0">
       <TextBlock Text="Pointer speed" FontWeight="Medium" VerticalAlignment="Center"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+       <Button x:Name="Recenter" Tag="recenter" Click="Command" Content="Recenter" Margin="2,0,8,0" ToolTip="Face the middle of the screen and hold still"/>
        <Button x:Name="Slower" Style="{StaticResource icon}" Tag="slower" Click="Command" Content="{x:Static local:Icons.Less}" AutomationProperties.Name="Slower"/>
        <TextBlock x:Name="Speed" Width="50" TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"/>
        <Button x:Name="Faster" Style="{StaticResource icon}" Tag="faster" Click="Command" Content="{x:Static local:Icons.More}" AutomationProperties.Name="Faster"/>
