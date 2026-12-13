@@ -4,9 +4,11 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 namespace Nadhra.Dock;
@@ -34,8 +36,8 @@ public partial class Bar : Window
         SizeChanged += (_,_)=>feedback.Top=Top+ActualHeight-12;
         Top=SystemParameters.WorkArea.Top;
         SizeChanged += (_,_) => Left=SystemParameters.WorkArea.Left+(SystemParameters.WorkArea.Width-ActualWidth)/2;
-        if (SystemParameters.WorkArea.Width<720)
-            Layout.LayoutTransform=new ScaleTransform(SystemParameters.WorkArea.Width/720,SystemParameters.WorkArea.Width/720);
+        if (SystemParameters.WorkArea.Width<450)
+            Layout.LayoutTransform=new ScaleTransform(SystemParameters.WorkArea.Width/450,SystemParameters.WorkArea.Width/450);
         SourceInitialized += (_,_) => {
             var handle=new WindowInteropHelper(this).Handle;
             SetWindowLongPtr(handle,-20,GetWindowLongPtr(handle,-20)|0x08000000);
@@ -191,21 +193,21 @@ public partial class Bar : Window
         bool paused=mode=="paused";
         RenderPhase();
         void Mark(Button button,bool on) {
-            button.Background=Brush(on?"#174740":"#292F3D");
-            button.Foreground=Brush(on?"#85F6D6":"#C0C9D9");
+            button.Background=Brush(on?"#2E68E5C5":"#14FFFFFF");
+            button.Foreground=Brush(on?"#85F6D6":"#98A3B5");
         }
         foreach(var b in new[]{Camera,Mouth,Voice,Pause,Slower,Faster,Local,Flash,Scribe})
             b.IsEnabled=!ended && mode!="starting";
         Mouth.IsEnabled &= source=="head" && camera!="off";
         Faster.IsEnabled &= source=="head" && speed<3;
         Slower.IsEnabled &= source=="head" && speed>.5;
-        CamText.Text=source=="head"?"Head":"Gaze";
+        AutomationProperties.SetName(Camera,source=="head"?"Head":"Gaze");
         Mark(Camera,camera!="off"); Mark(Mouth,mouth && camera!="off"); Mark(Voice,voice!="off");
         Mark(Local,tier=="local");Mark(Flash,tier=="flash");Mark(Scribe,tier=="scribe");
         Speed.Text=$"{speed:0.0#}×";
         Pause.Background=Brush(paused?"#FFCF8F":"#68E5C5"); Pause.Foreground=Brush("#112027");
-        ActionText.Text=paused?"Resume":"Pause";
-        Playback.Text=paused?"\uE768":"\uE769";
+        AutomationProperties.SetName(Pause,paused?"Resume":"Pause");
+        Pause.Content=paused?Icons.Play:Icons.Pause;
     }
 
     // One phase drives both the expression and the visible label.
@@ -254,12 +256,18 @@ public partial class Bar : Window
         Status.Text=label;
         Hint.Text=detail;
         Phase.ToolTip=waiting?detail:notice?.Text ?? detail;
-        Status.Foreground=Brush(pose switch {
+        var brush=Brush(pose switch {
             Expression.Error => "#FF939D",
             Expression.Sleep or Expression.Confirm => "#FFD193",
             Expression.Think => "#D6C1FF",
             _ => "#85F6D6"
         });
+        Status.Foreground=brush;
+        foreach(var stop in new[]{Glow,Halo}) {
+            if(IsVisible && SystemParameters.ClientAreaAnimation)
+                stop.BeginAnimation(GradientStop.ColorProperty,new ColorAnimation(brush.Color,TimeSpan.FromMilliseconds(350)));
+            else stop.Color=brush.Color;
+        }
     }
 
     private static SolidColorBrush Brush(string hex)=>new((Color)ColorConverter.ConvertFromString(hex));

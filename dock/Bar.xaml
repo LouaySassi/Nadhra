@@ -4,89 +4,96 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="Nadhra" WindowStyle="None" AllowsTransparency="True" Background="Transparent"
  ResizeMode="NoResize" ShowActivated="False" Topmost="True" SizeToContent="WidthAndHeight"
- FontFamily="Segoe UI" Foreground="#F3F6FB" UseLayoutRounding="True">
+ FontFamily="./Fonts/#Google Sans Flex, Segoe UI" Foreground="#F3F6FB" UseLayoutRounding="True">
  <Window.Resources>
-  <SolidColorBrush x:Key="mint" Color="#68E5C5"/>
   <Style TargetType="Button">
-   <Setter Property="Background" Value="#292F3D"/>
+   <Setter Property="Background" Value="#14FFFFFF"/>
    <Setter Property="Foreground" Value="#EDF2FA"/>
-   <Setter Property="FontWeight" Value="SemiBold"/>
-   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="FontWeight" Value="Medium"/>
+   <Setter Property="FontSize" Value="12"/>
    <Setter Property="Cursor" Value="Hand"/>
-   <Setter Property="Padding" Value="13,0"/>
-   <Setter Property="Margin" Value="3,0"/>
-   <Setter Property="Height" Value="40"/>
+   <Setter Property="Padding" Value="12,0"/>
+   <Setter Property="Margin" Value="2,0"/>
+   <Setter Property="Height" Value="36"/>
    <Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="Button">
-     <Border x:Name="box" Background="{TemplateBinding Background}" CornerRadius="11" Padding="{TemplateBinding Padding}">
-      <Grid>
-       <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
-       <Border x:Name="hover" Margin="-9,3" CornerRadius="8"/>
-      </Grid>
-     </Border>
+     <Grid x:Name="box" Background="Transparent" RenderTransformOrigin=".5,.5">
+      <Border Background="{TemplateBinding Background}" CornerRadius="18"/>
+      <Border x:Name="hover" Background="#24FFFFFF" CornerRadius="18" Opacity="0"/>
+      <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+     </Grid>
      <ControlTemplate.Triggers>
-      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="Background" Value="#1CFFFFFF"/></Trigger>
-      <Trigger Property="IsPressed" Value="True"><Setter TargetName="box" Property="Opacity" Value=".6"/></Trigger>
-      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value=".45"/></Trigger>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="hover" Property="Opacity" Value="1"/></Trigger>
+      <Trigger Property="IsPressed" Value="True">
+       <Setter TargetName="box" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX=".9" ScaleY=".9"/></Setter.Value></Setter>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="box" Property="Opacity" Value=".4"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value>
    </Setter>
   </Style>
-  <Style x:Key="icon" TargetType="TextBlock">
-   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-   <Setter Property="FontSize" Value="16"/>
-   <Setter Property="VerticalAlignment" Value="Center"/>
-   <Setter Property="Margin" Value="0,0,8,0"/>
+  <Style x:Key="icon" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Width" Value="36"/>
+   <Setter Property="Padding" Value="0"/>
+   <Setter Property="ContentTemplate">
+    <Setter.Value><DataTemplate>
+     <Path Data="{Binding}" Width="24" Height="24" StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+      <Path.LayoutTransform><ScaleTransform ScaleX=".8" ScaleY=".8"/></Path.LayoutTransform>
+     </Path>
+    </DataTemplate></Setter.Value>
+   </Setter>
   </Style>
  </Window.Resources>
- <StackPanel Margin="8" x:Name="Layout">
-  <Border Background="#161B26" BorderBrush="#41495C" BorderThickness="1" CornerRadius="19" Padding="10">
+ <StackPanel Margin="6" x:Name="Layout">
+  <Border BorderThickness="1.5" CornerRadius="26" Padding="7,5" HorizontalAlignment="Center">
+   <Border.Background>
+    <LinearGradientBrush EndPoint="0,1"><GradientStop Color="#F8182030"/><GradientStop Color="#F80A0D14" Offset="1"/></LinearGradientBrush>
+   </Border.Background>
+   <Border.BorderBrush>
+    <LinearGradientBrush EndPoint="1,.6">
+     <GradientStop x:Name="Glow" Color="#68E5C5"/><GradientStop Color="#33FFFFFF" Offset=".45"/><GradientStop Color="#1FFFFFFF" Offset="1"/>
+    </LinearGradientBrush>
+   </Border.BorderBrush>
    <StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-     <StackPanel Orientation="Horizontal" Margin="-5,-4,14,-4">
-      <local:Iris x:Name="Mascot" Width="62" Height="50" AutomationProperties.Name="Iris"/>
-      <StackPanel Width="112" Margin="4,0,0,0" VerticalAlignment="Center" x:Name="Phase">
-       <TextBlock x:Name="Status" FontFamily="./Fonts/#Poppins, Segoe UI" FontWeight="SemiBold" FontSize="15" AutomationProperties.LiveSetting="Polite"/>
-       <TextBlock x:Name="Hint" FontSize="12" Foreground="#C0C9D9" TextTrimming="CharacterEllipsis"/>
-      </StackPanel>
+     <Grid Width="46" Height="38">
+      <Ellipse Margin="-8,-6" IsHitTestVisible="False">
+       <Ellipse.Fill><RadialGradientBrush><GradientStop x:Name="Halo" Color="#68E5C5"/><GradientStop Color="#00000000" Offset="1"/></RadialGradientBrush></Ellipse.Fill>
+       <Ellipse.Opacity>.28</Ellipse.Opacity>
+      </Ellipse>
+      <local:Iris x:Name="Mascot" AutomationProperties.Name="Iris"/>
+     </Grid>
+     <StackPanel Width="116" Margin="7,0,6,0" VerticalAlignment="Center" x:Name="Phase">
+      <TextBlock x:Name="Status" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+      <TextBlock x:Name="Hint" FontSize="11.5" Foreground="#B4BECF" TextTrimming="CharacterEllipsis"/>
      </StackPanel>
-     <Button x:Name="Camera" Click="Command" Tag="camera" ToolTip="Start or release the webcam">
-      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE722;"/><TextBlock x:Name="CamText" Text="Head"/></StackPanel>
-     </Button>
-     <Button x:Name="Mouth" Click="Command" Tag="mouth" ToolTip="Hold your mouth open to click">
-      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE962;"/><TextBlock Text="Click"/></StackPanel>
-     </Button>
-     <Button x:Name="Voice" Click="Command" Tag="voice" ToolTip="Start or release the microphone">
-      <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE720;"/><TextBlock Text="Voice"/></StackPanel>
-     </Button>
-     <Border Width="1" Margin="9,5" Background="#394152"/>
-     <Button x:Name="Pause" Click="Command" Tag="pause" Width="112" ToolTip="Pause or resume desktop actions (F8)">
-      <StackPanel Orientation="Horizontal"><TextBlock x:Name="Playback" Style="{StaticResource icon}" Text="&#xE769;"/><TextBlock x:Name="ActionText" Text="Pause"/></StackPanel>
-     </Button>
-     <Button Click="Settings" ToolTip="Pointer speed and speech service" AutomationProperties.Name="Settings" FontFamily="Segoe MDL2 Assets" FontSize="17" Content="&#xE713;"/>
-     <Button Click="Exit" ToolTip="Quit Nadhra" AutomationProperties.Name="Quit" FontFamily="Segoe MDL2 Assets" Background="Transparent" Content="&#xE8BB;"/>
+     <Button x:Name="Camera" Style="{StaticResource icon}" Click="Command" Tag="camera" Content="{x:Static local:Icons.Head}" ToolTip="Start or release the webcam" AutomationProperties.Name="Head"/>
+     <Button x:Name="Mouth" Style="{StaticResource icon}" Click="Command" Tag="mouth" Content="{x:Static local:Icons.Click}" ToolTip="Hold your mouth open to click" AutomationProperties.Name="Click"/>
+     <Button x:Name="Voice" Style="{StaticResource icon}" Click="Command" Tag="voice" Content="{x:Static local:Icons.Voice}" ToolTip="Start or release the microphone" AutomationProperties.Name="Voice"/>
+     <Button x:Name="Pause" Style="{StaticResource icon}" Click="Command" Tag="pause" Width="52" Margin="8,0" ToolTip="Pause or resume desktop actions (F8)"/>
+     <Button Style="{StaticResource icon}" Click="Settings" Background="Transparent" Foreground="#C0C9D9" Content="{x:Static local:Icons.Settings}" ToolTip="Pointer speed and speech service" AutomationProperties.Name="Settings"/>
+     <Button Style="{StaticResource icon}" Click="Exit" Background="Transparent" Foreground="#C0C9D9" Content="{x:Static local:Icons.Close}" ToolTip="Quit Nadhra" AutomationProperties.Name="Quit"/>
     </StackPanel>
-    <StackPanel x:Name="Options" Visibility="Collapsed" Margin="6,14,6,3">
-     <Border Height="1" Background="#394152"/>
-     <Grid Margin="0,12,0,0">
-      <StackPanel HorizontalAlignment="Left">
-       <TextBlock Text="Pointer speed" Margin="4,0,0,7" FontWeight="SemiBold"/>
-       <StackPanel Orientation="Horizontal">
-        <Button x:Name="Slower" Tag="slower" Click="Command" Content="−" FontSize="18" AutomationProperties.Name="Slower"/>
-        <TextBlock x:Name="Speed" Width="66" TextAlignment="Center" VerticalAlignment="Center"/>
-        <Button x:Name="Faster" Tag="faster" Click="Command" Content="+" FontSize="18" AutomationProperties.Name="Faster"/>
-       </StackPanel>
-      </StackPanel>
-      <StackPanel HorizontalAlignment="Right">
-       <TextBlock Text="Voice recognition" Margin="4,0,0,7" FontWeight="SemiBold"/>
-       <StackPanel Orientation="Horizontal">
-        <Button x:Name="Local" Content="Local" Tag="local" Click="Command"/>
-        <Button x:Name="Flash" Content="Tapra Flash" Tag="flash" Click="Command"/>
-        <Button x:Name="Scribe" Content="Tapra Scribe" Tag="scribe" Click="Command"/>
-       </StackPanel>
+    <StackPanel x:Name="Options" Visibility="Collapsed" Margin="8,9,8,7">
+     <Border Height="1" Background="#1FFFFFFF"/>
+     <Grid Margin="0,9,0,0">
+      <TextBlock Text="Pointer speed" FontWeight="Medium" VerticalAlignment="Center"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+       <Button x:Name="Slower" Style="{StaticResource icon}" Tag="slower" Click="Command" Content="{x:Static local:Icons.Less}" AutomationProperties.Name="Slower"/>
+       <TextBlock x:Name="Speed" Width="50" TextAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"/>
+       <Button x:Name="Faster" Style="{StaticResource icon}" Tag="faster" Click="Command" Content="{x:Static local:Icons.More}" AutomationProperties.Name="Faster"/>
       </StackPanel>
      </Grid>
-     <TextBlock Foreground="#BDC7D9" Margin="4,12,0,0" Text="Tapra sends speech online and uses credits. Choose a provider, then turn on Voice."/>
+     <Grid Margin="0,8,0,0">
+      <TextBlock Text="Speech" FontWeight="Medium" VerticalAlignment="Center"/>
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+       <Button x:Name="Local" Content="Local" Tag="local" Click="Command"/>
+       <Button x:Name="Flash" Content="Tapra Flash" Tag="flash" Click="Command"/>
+       <Button x:Name="Scribe" Content="Tapra Scribe" Tag="scribe" Click="Command"/>
+      </StackPanel>
+     </Grid>
+     <TextBlock FontSize="11.5" Foreground="#B4BECF" Margin="0,9,0,0" Width="350" HorizontalAlignment="Left" TextWrapping="Wrap" Text="Tapra sends speech online and uses credits. Choose a provider, then turn on Voice."/>
     </StackPanel>
    </StackPanel>
   </Border>

@@ -1,12 +1,14 @@
 using System.IO;
 using System.Text.Json;
 using System.Windows;
+using System.Windows.Media;
 
 namespace Nadhra.Dock;
 
 public static class Program
 {
     private const string Profile = "profile.json";
+    internal static readonly FontFamily Font = new(new Uri("pack://application:,,,/Nadhra.Dock;component/"), "./Fonts/#Google Sans Flex, Segoe UI");
 
     [STAThread]
     public static void Main(string[] args)
@@ -23,29 +25,23 @@ public static class Program
         {
             try
             {
+                // The first launch on a PC sets up before the bar opens. Esc or a failed setup still leads to the bar.
+                if (args is ["onboarding", ..] || args.Length == 0 && SavedArgs() is null)
+                {
+                    var result = await new OnboardingWindow().RunAsync(args.Contains("gaze"), args.Skip(1).Where(arg => arg != "gaze").ToArray());
+                    if (result is not null) File.WriteAllText(Profile, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
+                    args = result is null ? [] : ["bar", .. result.Args];
+                }
                 bool widget = args.Length == 0 || args[0]=="bar";
                 if (widget)
                 {
                     if (args.Length > 1) args=args[1..];
-                    else
-                    {
-                        var profile=SavedArgs();
-                        int index=profile is null ? -1 : Array.IndexOf(profile,"--sensitivity");
-                        string speed=index>=0 && index+1<profile!.Length ? profile[index+1] : "1.0";
-                        args=["head","--mouth","--sensitivity",speed];
-                    }
+                    else args=SavedArgs() ?? ["head","--mouth"]; // what passed in setup, voice included
                     var bar=new Bar();
                     bar.Closed += (_,_)=>app.Shutdown();
                     bar.Show();
                     await bar.Run(args);
                     return;
-                }
-                if (args[0] == "onboarding")
-                {
-                    var result = await new OnboardingWindow().RunAsync(args.Contains("gaze"), args.Skip(1).Where(arg => arg != "gaze").ToArray());
-                    if (result is null) { Console.WriteLine("Setup ended before anything was turned on. Run .\\dock.cmd to try again."); app.Shutdown(); return; }
-                    File.WriteAllText(Profile, JsonSerializer.Serialize(result, new JsonSerializerOptions { WriteIndented = true }));
-                    args = result.Args;
                 }
                 await ListenAsync(args);
             }

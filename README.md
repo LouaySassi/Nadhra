@@ -10,19 +10,24 @@ The project started with a university professor who operates his computer with h
 
 ## Desktop app
 
-Double-click **Nadhra** in the project folder or run `.\dock.cmd`. The top bar opens over the desktop with live head tracking and mouth clicks enabled. Hold still facing the camera for the first 20 tracked frames. Use one display. The camera controls the real Windows cursor.
+Double-click **Nadhra** in the project folder or run `.\dock.cmd`. On a new PC, setup runs first: it tests your pointer and your voice, then opens the bar with what passed turned on. After that the top bar opens over the desktop with live head tracking and mouth clicks enabled. Hold still facing the camera for the first 20 tracked frames. Use one display. The camera controls the real Windows cursor.
 
 - **F8** or **Pause** stops desktop actions while sensors remain active. Pause before using a physical mouse. Resume with F8, the button or a mouth hold aimed at the top center.
 - **Head** releases or reopens the camera. **Click** enables or disables mouth selection. Keep a way to resume control if you disable your only input.
 - **Voice** starts or stops the microphone. Settings offers local Vosk or metered Tapra. Selecting a provider stops voice until you explicitly enable it. Tapra requires TAPRA_API_KEY in .env or the environment.
-- **Settings** changes reach live. **?** closes the bar and its worker processes. Every normal launch starts with voice off and uses the head sensitivity from onboarding if available.
+- **Settings** changes reach live. **×** closes the bar and its worker processes. Every launch turns on what passed in setup, the microphone included, with the pointer speed setup chose. The **Voice** button turns the microphone off until the next launch.
+- The round buttons are, from left to right: head, mouth click, voice, pause, settings and quit. Mint means on. Rest the pointer on one to read what it does.
 - After setup, run `.\build-app.ps1` to build the windowed app and create the shortcut on this PC. The shortcut depends on the project folder, Python environment, models and .NET 8 Desktop Runtime. Rebuild after moving the folder or changing WPF code.
 
 ### Reading the bar
 
 The bar shows the live microphone level during speech, then processing status, the transcript and the outcome. A green result stays for five seconds. A red error stays for seven seconds with a brief shake when Windows motion is enabled. A new command replaces the previous message. The card and pointer ring pass clicks through to Windows. The ring fills during the mouth hold. A green ripple means Core issued the click.
 
-Try **please scroll down**, **اهبط شوية** or **ouvre Gmail**. Commands must match a whole supported phrase. Saying “don't click” or mentioning “close” in a conversation has no direct action. For an agent task, say **Nadhra, open my biology slides** in one utterance. Hold your mouth open or say **select** to authorize, or use **back** to cancel. No dialog is required. The prefix is checked after transcription, so it does not prevent Tapra audio uploads.
+Try **please scroll down**, **اهبط شوية** or **ouvre Gmail**. Commands must match a whole supported phrase. Saying “don't click” or mentioning “close” in a conversation has no direct action.
+
+**Close the tab**, **سكر الصفحة** or **ferme l'onglet** closes a tab. In Chrome, Edge and Firefox it closes the tab you point at, cross included. Anywhere else it presses Ctrl+W, which closes the open tab or document. The local Arabic model does not understand English or French, so use **سكر الصفحة** offline, or Tapra for the other two.
+
+For an agent task, say **Nadhra, open my biology slides** in one utterance. Hold your mouth open or say **select** to authorize, or use **back** to cancel. No dialog is required. The prefix is checked after transcription, so it does not prevent Tapra audio uploads.
 
 The microphone pipeline applies an 80 Hz high-pass filter and mild attenuation near the calibrated noise floor. For comparison, set `$env:NADHRA_AUDIO_FILTER='0'` in PowerShell before starting the dock. Set it back to `'1'` to restore filtering. Nearby voices can still trigger recognition.
 
@@ -70,20 +75,20 @@ If corners feel too far away, run `.\run.cmd head --preview --mouth --sensitivit
 
 Needs the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) and a finished `setup.cmd`. Run `.\dock.cmd`.
 
-**Optional onboarding** (`.\dock.cmd onboarding`) takes about three minutes, moves on by itself and starts the real sensors.
+**Onboarding** runs by itself until it has succeeded once on this PC, and again with `.\dock.cmd onboarding`. Esc skips to the bar. It takes about three minutes, moves on by itself and starts the real sensors.
 
 1. **Check** loads face tracking and speech recognition.
 2. **Pointer** scores nine rings on the first attempt. With the head, rings out of reach raise the sensitivity and overshooting lowers it, for up to three rounds. With `gaze`, the nine-point EyeTrax calibration runs first, then the saved model is tested on rings that, except the center, lie between its calibration points.
 3. **Voice** asks for all six commands, up to three times each, then one longer request that is only transcribed. Twelve silent seconds skip a phrase and two in a row skip voice.
 4. **Result** turns on what passed and saves it in `profile.json`: 7 of 9 rings for the pointer. For voice, 5 of 6 commands including pause, with at most one mistaken for another.
 
-To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd onboarding --tapra`. The onboarding profile is saved. The normal bar still starts with voice off.
+To use Tapra, set `TAPRA_API_KEY` or fill in `.env` first and run `.\dock.cmd onboarding --tapra`. The onboarding profile is saved. Every later launch then starts Tapra too, which sends speech online and uses credits. Run setup again without `--tapra` to go back to local voice.
 
 **Routing.** [core.py](core.py) picks the mode for each event.
 
 | You do | Mode | What happens |
 |---|---|---|
-| Hold your mouth open, or say a command | Manual | One immediate action: click, Page Down, Page Up or back (Alt+Left) |
+| Hold your mouth open, or say a command | Manual | One immediate action: click, Page Down, Page Up, back (Alt+Left) or close tab |
 | Say "open", افتح, حل or "ouvre" and a name from [shortcuts.py](shortcuts.py) | Manual | That app or site opens at once, without AI |
 | Say **Nadhra** or **نظرة** followed by a request | Autonomous | The dock reads the request back. Confirm with select or resume and Gemini carries it out. Back, other speech or 15 seconds cancels |
 
@@ -106,6 +111,7 @@ For isolated tests only, use the individual commands below in separate terminals
 | Down | اهبط · انزل | descends |
 | Up | اطلع · اصعد | monte |
 | Back | ارجع | retour |
+| Close tab | سكر الصفحة · سكر التاب | ferme l'onglet |
 | Pause | وقف · توقف | pause |
 | Resume | كمل · واصل | continue |
 

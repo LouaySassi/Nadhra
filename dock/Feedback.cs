@@ -22,6 +22,7 @@ internal class PassiveWindow : Window
         Background=Brushes.Transparent;
         ResizeMode=ResizeMode.NoResize;
         ShowActivated=false;
+        FontFamily=Program.Font;
         ShowInTaskbar=false;
         Topmost=true;
         IsHitTestVisible=false;
@@ -113,7 +114,9 @@ internal sealed class SpeechCue : PassiveWindow
     private readonly TextBlock heard=new(){FontSize=21,FontWeight=FontWeights.SemiBold,
         Foreground=Brushes.White,TextWrapping=TextWrapping.Wrap,TextAlignment=TextAlignment.Center,MaxHeight=120,Margin=new(0,6,0,0)};
     private readonly TextBlock result=new(){FontSize=16,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap,
-        TextAlignment=TextAlignment.Center,MaxWidth=510};
+        TextAlignment=TextAlignment.Center,MaxWidth=490};
+    private readonly Path icon=new(){Width=24,Height=24,StrokeThickness=1.8,StrokeStartLineCap=PenLineCap.Round,
+        StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,LayoutTransform=new ScaleTransform(.85,.85),Margin=new(0,0,9,0)};
     private readonly StackPanel wave=new(){Orientation=Orientation.Horizontal,Height=30,
         HorizontalAlignment=HorizontalAlignment.Center,Margin=new(0,6,0,0)};
     private readonly TranslateTransform shift=new();
@@ -128,7 +131,10 @@ internal sealed class SpeechCue : PassiveWindow
         SizeToContent=SizeToContent.Height;
         Left=SystemParameters.WorkArea.Left+(SystemParameters.WorkArea.Width-Width)/2;
         var stack=new StackPanel();
-        stack.Children.Add(result);
+        var headline=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
+        headline.Children.Add(icon);
+        headline.Children.Add(result);
+        stack.Children.Add(headline);
         stack.Children.Add(heard);
         stack.Children.Add(wave);
         for(int i=0;i<history.Length;i++)
@@ -161,10 +167,11 @@ internal sealed class SpeechCue : PassiveWindow
             "listen" or "process"=>"#86DBFF",_=>"#78F0C3"};
         var accent=Ink(color);
         card.Background=Ink(error?"#FF391B29":style=="agent"?"#FF291F42":"#FF151F30");
-        card.BorderBrush=result.Foreground=accent;
+        card.BorderBrush=result.Foreground=icon.Stroke=accent;
         glow.Color=accent.Color;
         glow.Opacity=.27;
-        result.Text=(style switch{"error"=>"!   ","done"=>"✓   ","agent"=>"✦   ","process"=>"•••   ",_=>""})+action;
+        icon.Data=style switch{"error" or "warn"=>Icons.Alert,"done"=>Icons.Done,"agent"=>Icons.Agent,"process"=>Icons.Busy,_=>Icons.Voice};
+        result.Text=action;
         heard.Text=transcript;
         heard.FlowDirection=transcript.Any(c=>c>='\u0600' && c<='\u06ff')?FlowDirection.RightToLeft:FlowDirection.LeftToRight;
         heard.Visibility=transcript.Length==0?Visibility.Collapsed:Visibility.Visible;

@@ -9,6 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Fonts\*.ttf" />
-    <Content Include="Fonts\Poppins-OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts\GoogleSansFlex-OFL.txt;Hugeicons-LICENSE.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
